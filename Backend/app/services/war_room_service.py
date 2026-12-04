@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import logging
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agents.workflow import build_war_room_graph
+from app.orchestration.debate import MAX_ALLOWED_REVISION_ROUNDS
+from app.orchestration.workflow import build_war_room_graph
 from app.core.config import settings
 from app.database.session import utcnow
 from app.integrations.llm.provider import LLMProvider, get_llm_provider
@@ -13,6 +15,7 @@ from app.intelligence.explainability.explainer import build_explanations
 from app.models import (
     AgentExecution,
     AgentMessage,
+    AttackHistory,
     AttackStep,
     AttackStrategy,
     StrategyAlternative,
@@ -23,6 +26,7 @@ from app.repositories import Repository
 from app.schemas.strategy import WarRoomRunIn
 from app.services.base_service import AnalysisService, BaseService
 from app.services.user_service import PlayerService
+from app.websocket.manager import ws_manager
 
 logger = logging.getLogger(__name__)
 
@@ -52,12 +56,47 @@ class WarRoomService:
             started_at=utcnow(),
         )
 
-        def _on_step(agent_name: str, delta: dict):
+        def _publish(ev_type: str, payload: dict):
+            ws_manager.emit_from_sync(user.id, ev_type, {"execution_id": execution.id, **payload})
             if event_cb:
-                event_cb("agent_step", {"execution_id": execution.id, "agent": agent_name,
-                                        "statuses": delta.get("agent_statuses", {})})
+                event_cb(ev_type, {"execution_id": execution.id, **payload})
+
+        strategist_runs = 0
+
+        def _on_step(agent_name: str, delta: dict):
+            nonlocal strategist_runs
+            if agent_name.endswith(":started"):
+                _publish("agent_started", {"agent": delta.get("agent"), "revision_count": delta.get("revision_count", 0)})
+                return
+            if agent_name == "scout_agent":
+                _publish("analysis_completed", {"agent": agent_name, "statuses": delta.get("agent_statuses", {})})
+            elif agent_name == "strategist_agent":
+                strategist_runs += 1
+                ev = "strategy_revised" if strategist_runs > 1 else "strategy_proposed"
+                _publish(ev, {
+                    "agent": agent_name,
+                    "strategy": (delta.get("strategist_output") or {}).get("name"),
+                    "revision_round": max(strategist_runs - 1, 0),
+                })
+            elif agent_name == "critic_agent":
+                critic_out = delta.get("critic_output") or {}
+                if delta.get("needs_revision") or critic_out.get("risks"):
+                    _publish("critic_objection_raised", {"agent": agent_name, "risks": critic_out.get("risks", []), "needs_revision": delta.get("needs_revision", False)})
+                _publish("verification_completed", {"agent": agent_name, "approved": critic_out.get("approved", False)})
+            elif agent_name == "chief_reviewer_agent":
+                _publish("final_recommendation_generated", {"agent": agent_name, "strategy": (delta.get("chief_output") or {}).get("selected_strategy")})
+
+        hist_rows = [
+            {
+                "battle_id": h.battle_id, "battle_date": h.battle_date.isoformat() if h.battle_date else None,
+                "strategy_name": h.strategy_name, "result": h.result, "stars": h.stars,
+                "destruction_percentage": h.destruction_percentage, "mistakes": h.mistakes,
+            }
+            for h in self.db.scalars(select(AttackHistory).where(AttackHistory.user_id == user.id).order_by(AttackHistory.id.asc())).all()
+        ]
 
         graph = build_war_room_graph(llm=provider, on_step=_on_step)
+        requested_rev = settings.AGENT_MAX_REVISIONS if data.max_revisions is None else data.max_revisions
         initial_state = {
             "execution_id": execution.id,
             "user_id": user.id,
@@ -85,10 +124,11 @@ class WarRoomService:
                     "preferred_attack_styles": player.preferences.preferred_attack_styles if player and player.preferences else [],
                     "learned_weights": player.preferences.learned_weights if player and player.preferences else {},
                 },
+                "history_rows": hist_rows,
             },
             "user_notes": data.user_notes,
             "revision_count": 0,
-            "max_revisions": settings.AGENT_MAX_REVISIONS if data.max_revisions is None else data.max_revisions,
+            "max_revisions": min(requested_rev, MAX_ALLOWED_REVISION_ROUNDS),
             "agent_statuses": {},
             "messages": [],
             "errors": [],
@@ -145,6 +185,10 @@ class WarRoomService:
             "strategy_id": strategy.id,
             "selected_strategy": chief_out.get("selected_strategy"),
             "final_summary": chief_out.get("final_summary"),
+            "requires_user_review": chief_out.get("requires_user_review", False),
+            "user_approval_status": "pending_user_approval",
+            "unresolved_risks": (final_state.get("conflict_resolution") or {}).get("unresolved_risks", []),
+            "alternatives_rejected": chief_out.get("alternatives_rejected", []),
             "errors": final_state.get("errors", []),
         }
         execution.completed_at = utcnow()

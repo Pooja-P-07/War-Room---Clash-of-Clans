@@ -26,4 +26,14 @@
 
 - **Vision:** Set `VISION_PROVIDER=mock` (default), `manual`, or `yolo` (with `YOLO_WEIGHTS=/path/to/best.pt`). Mock structures are always marked `is_mock=true`.
 - **LLM:** Set `LLM_PROVIDER=mock` (default) or `openai_compatible` (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`).
-- **Testing:** Run `pytest -v` inside `clash_of_clans_ai_war_room/`. Independent agent/engine tests live in `tests/test_phase1_engines_and_agents.py`.
+- **Testing:** Run `pytest -v` inside `clash_of_clans_ai_war_room/`. Independent agent/engine tests live in `tests/test_phase1_engines_and_agents.py`, and orchestration/automation tests live in `tests/test_orchestration_and_automation.py`.
+
+---
+
+## 4. Orchestration & Automation Layers
+
+- **Orchestration (`app/orchestration/`):**
+  - `state.py` (`WarRoomState`), `communication.py`, `debate.py` (`should_revise`), `conflict_resolution.py` (`resolve_conflicts`), and `workflow.py` (`build_war_room_graph`).
+  - `app/agents/state.py` and `app/agents/workflow.py` re-export these symbols for full backward compatibility.
+- **Automation (`app/automation/`):**
+  - `jobs.py` (idempotent jobs delegating to `VillageService`, `IntelligenceService`, and `MemoryService`), `service.py` (`AutomationService`), and `scheduler.py` (`AutomationScheduler` wired into `app/main.py` lifespan when `AUTOMATION_ENABLED=true`).

@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     AGENT_MAX_REVISIONS: int = 2
     AGENT_MAX_RETRIES: int = 2
 
+    # Background automation scheduler
+    AUTOMATION_ENABLED: bool = False
+    AUTOMATION_INTERVAL_SECONDS: int = 300
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]

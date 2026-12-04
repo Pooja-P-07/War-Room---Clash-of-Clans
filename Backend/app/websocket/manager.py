@@ -36,6 +36,17 @@ class ConnectionManager:
         for ws in dead:
             self.disconnect(user_id, ws)
 
+    def emit_from_sync(self, user_id: int, event_type: str, data: dict[str, Any]) -> None:
+        """Best-effort event emission from synchronous FastAPI threadpool endpoints."""
+        if not self._connections.get(user_id):
+            return
+        try:
+            import anyio
+
+            anyio.from_thread.run(self.send_event, user_id, event_type, data)
+        except Exception:  # noqa: BLE001
+            logger.debug("Skipped sync WS emit (%s) - no active portal", event_type)
+
     def active_count(self, user_id: int | None = None) -> int:
         if user_id is not None:
             return len(self._connections.get(user_id, []))

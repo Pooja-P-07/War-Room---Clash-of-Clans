@@ -5,6 +5,7 @@ from app.api.v1.endpoints import (
     analysis,
     attack_steps,
     auth,
+    automation,
     bases,
     battles,
     behavior,
@@ -48,3 +49,4 @@ api_router.include_router(upgrades.router, prefix="/upgrades", tags=["upgrades"]
 api_router.include_router(history.router, prefix="/history", tags=["history"])
 api_router.include_router(memory.router, prefix="/memory", tags=["memory"])
 api_router.include_router(dashboard.router, prefix="/dashboard", tags=["dashboard"])
+api_router.include_router(automation.router, prefix="/automation", tags=["automation"])

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
+from app.automation.scheduler import AutomationScheduler
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
@@ -20,7 +21,14 @@ async def lifespan(_: FastAPI):
     Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     if settings.DATABASE_URL.startswith("sqlite"):
         init_db()  # dev convenience; PostgreSQL deployments use `alembic upgrade head`
-    yield
+    scheduler = AutomationScheduler(settings.AUTOMATION_INTERVAL_SECONDS)
+    if settings.AUTOMATION_ENABLED:
+        scheduler.start()
+    try:
+        yield
+    finally:
+        if scheduler.is_running:
+            await scheduler.stop()
 
 
 app = FastAPI(
