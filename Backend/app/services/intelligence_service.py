@@ -6,6 +6,7 @@ from collections import Counter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agents.adaptive_agent import AdaptiveIntelligenceAgent
 from app.intelligence.adaptation.engine import AdaptationEngine
 from app.intelligence.personalization.engine import generate_personalized_recommendations
 from app.models import (
@@ -165,19 +166,29 @@ class IntelligenceService:
         player = PlayerService(self.db).get_optional(user.id)
         prefs = player.preferences if player else None
         rows = [
-            {"strategy_name": r.strategy_name, "result": r.result, "stars": r.stars, "mistakes": r.mistakes}
+            {
+                "battle_id": r.battle_id, "battle_date": r.battle_date.isoformat() if r.battle_date else None,
+                "strategy_name": r.strategy_name, "result": r.result, "stars": r.stars,
+                "destruction_percentage": r.destruction_percentage, "mistakes": r.mistakes,
+            }
             for r in self._history_rows(user.id)
         ]
-        recs = generate_personalized_recommendations(
+        learned = (prefs.learned_weights if prefs else {}) or {}
+        env = AdaptiveIntelligenceAgent().analyze_and_recommend(
             player_th=player.town_hall_level if player else 10,
             army_levels=player.army_levels if player else {},
             preferred_styles=prefs.preferred_attack_styles if prefs else [],
             preferred_troops=prefs.preferred_troops if prefs else [],
-            learned_weights=prefs.learned_weights if prefs else {},
+            learned_weights=learned,
             history_rows=rows,
             enemy_th=enemy_th,
-        )[:limit]
-        saved = [self.rec_repo.create(user_id=user.id, **r) for r in recs]
+            arm_states=learned.get("_linucb") if isinstance(learned.get("_linucb"), dict) else None,
+            limit=limit,
+        )
+        saved = []
+        for r in env.output["personalised_recommendations"]:
+            clean = {k: v for k, v in r.items() if k != "linucb_score"}
+            saved.append(self.rec_repo.create(user_id=user.id, **clean))
         return saved
 
     def list_recommendations(self, user: User, page: int, page_size: int):

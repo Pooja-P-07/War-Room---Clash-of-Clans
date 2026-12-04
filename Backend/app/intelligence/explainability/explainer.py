@@ -1,17 +1,54 @@
-"""Explainable AI builder: turns agent outputs into structured, auditable StrategyExplanation rows."""
+"""Engine E: Explainable AI builder.
+
+Produces both:
+1. Unified `ExplanationRecord` objects for all five specialist agents.
+2. Backward-compatible `StrategyExplanation` rows via `build_explanations(state, source)`.
+"""
 from __future__ import annotations
 
 from typing import Any
 
+from app.schemas.intelligence_engines import ExplanationRecord
+
+
+def make_explanation(
+    *,
+    agent_name: str,
+    decision: str,
+    recommendation: str,
+    evidence: list[str] | None = None,
+    constraints_checked: list[str] | None = None,
+    risks: list[str] | None = None,
+    assumptions: list[str] | None = None,
+    confidence: float | None = None,
+    confidence_type: str = "estimated_confidence",
+    data_sources: list[str] | None = None,
+    explanation: str = "",
+) -> ExplanationRecord:
+    return ExplanationRecord(
+        agent_name=agent_name,
+        decision=decision,
+        recommendation=recommendation,
+        evidence=evidence or [],
+        constraints_checked=constraints_checked or [],
+        risks=risks or [],
+        assumptions=assumptions or [],
+        confidence=confidence,
+        confidence_type=confidence_type,
+        data_sources=data_sources or [],
+        explanation=explanation or decision,
+    )
+
 
 def build_explanations(state: dict[str, Any], source: str = "mock_llm") -> list[dict[str, Any]]:
+    """Backward-compatible builder for StrategyExplanation DB rows."""
     scout = state.get("scout_output", {})
     strat = state.get("strategist_output", {})
     critic = state.get("critic_output", {})
     chief = state.get("chief_output", {})
     explanations: list[dict[str, Any]] = []
 
-    best_entry = (scout.get("entry_points") or [{}])[0]
+    best_entry = (scout.get("entry_points") or scout.get("candidate_entry_points") or [{}])[0]
     explanations.append({
         "scope": "decision",
         "agent_name": "scout_agent",
@@ -38,11 +75,11 @@ def build_explanations(state: dict[str, Any], source: str = "mock_llm") -> list[
         "reason": "; ".join(strat.get("reasons", [])) or "Highest compatibility with TH and player troops.",
         "supporting_observations": [f"Troops: {strat.get('troop_composition', {})}", f"Spells: {strat.get('spells', {})}"],
         "strategic_objective": "Match army strengths to base layout weaknesses.",
-        "expected_benefit": "Higher 2-3 star probability vs alternative compositions.",
+        "expected_benefit": "Balances troop compatibility with base weaknesses (heuristic score, not calibrated win probability).",
         "potential_risks": critic.get("risks", []),
         "confidence": strat.get("estimated_confidence"),
         "confidence_is_estimated": True,
-        "confidence_method": "rule_based_archetype_scoring",
+        "confidence_method": strat.get("confidence_method", "rule_based_archetype_scoring"),
         "related_step_number": 2,
         "source": source,
     })
@@ -53,7 +90,7 @@ def build_explanations(state: dict[str, Any], source: str = "mock_llm") -> list[
         "recommended_action": "; ".join(critic.get("recommended_adjustments", [])) or "Proceed with proposed plan",
         "reason": f"Audited army vs player levels and {len(scout.get('high_threat_defenses', []))} high-threat defenses.",
         "supporting_observations": critic.get("risks", []) or ["No critical mismatches detected."],
-        "strategic_objective": "Catch troop mismatches and defensive counters before deployment.",
+        "strategic_objective": "Catch troop mismatches, hard-constraint violations, and defensive counters before deployment.",
         "expected_benefit": "Prevents avoidable 1-star fails or mis-timed spells.",
         "potential_risks": critic.get("risks", []),
         "confidence": None,

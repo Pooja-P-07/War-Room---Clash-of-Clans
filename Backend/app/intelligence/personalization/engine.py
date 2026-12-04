@@ -55,7 +55,7 @@ def generate_personalized_recommendations(
             score += (wr - 0.5) * 0.25
             reasons.append(f"Historical win rate {wr:.0%} across {hist['total']} attack(s)")
         w = learned_weights.get(name, 0.0)
-        if w:
+        if isinstance(w, (int, float)) and w:
             score += max(min(w * 0.1, 0.15), -0.15)
             reasons.append(f"Adaptive preference weight {w:+.2f}")
 

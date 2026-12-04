@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agents.upgrade_agent import UpgradeEconomyAgent
 from app.database.session import utcnow
 from app.models import UpgradeRecommendation, UpgradeSchedule, User, VillageProfile
 from app.repositories import Repository
@@ -72,31 +73,32 @@ class UpgradeService:
             self.db.delete(o)
         self.db.flush()
 
-        candidates: list[dict] = []
-        for kind, items in [("hero", v.heroes), ("building", v.buildings), ("troop", v.troops), ("spell", v.spells)]:
-            for it in items:
-                if it.is_upgrading:
-                    continue
-                if it.max_level and it.level >= it.max_level:
-                    continue
-                res_type, cost, hours = self._estimate_cost_hours(kind, v.town_hall_level, it.level)
-                score, reason, benefit = self._score_item(kind, it.name, it.level, it.max_level, v)
-                deps = []
-                if kind in ("troop", "spell") and not any(b.name == "Laboratory" for b in v.buildings):
-                    deps.append("Requires Laboratory")
-                candidates.append({
-                    "target_type": kind, "target_name": it.name,
-                    "current_level": it.level, "target_level": it.level + 1,
-                    "priority_score": score, "reason": reason,
-                    "resource_type": res_type, "resource_cost": cost, "duration_hours": hours,
-                    "estimate_note": "Cost and duration are rule-based TH estimates, not official API values.",
-                    "expected_benefit": benefit, "dependencies": deps,
-                    "data_source": "rule_based_estimates", "status": "pending",
-                })
-        candidates.sort(key=lambda c: -c["priority_score"])
+        env = UpgradeEconomyAgent().recommend_and_schedule(
+            town_hall_level=v.town_hall_level,
+            builders_total=v.builders_total,
+            builders_available=v.builders_available,
+            resources={"gold": v.gold, "elixir": v.elixir, "dark_elixir": v.dark_elixir},
+            goals=v.goals or ["war"],
+            items=[
+                {"kind": kind, "name": it.name, "level": it.level, "max_level": it.max_level, "is_upgrading": it.is_upgrading}
+                for kind, items in [("hero", v.heroes), ("building", v.buildings), ("troop", v.troops), ("spell", v.spells)]
+                for it in items
+            ],
+            active_upgrades=VillageService.active_upgrades(v),
+            limit=limit,
+        )
         saved = []
-        for idx, c in enumerate(candidates[:limit], start=1):
-            saved.append(self.rec_repo.create(user_id=user.id, priority=idx, **c))
+        for idx, c in enumerate(env.output["recommendations"], start=1):
+            saved.append(self.rec_repo.create(
+                user_id=user.id, priority=idx,
+                target_type=c["target_type"], target_name=c["target_name"],
+                current_level=c["current_level"], target_level=c["target_level"],
+                priority_score=c["priority_score"], reason=c["reason"],
+                resource_type=c["resource_type"], resource_cost=c["resource_cost"],
+                duration_hours=c["duration_hours"], estimate_note=c["estimate_warning"],
+                expected_benefit=c["expected_benefit"], dependencies=c["dependencies"],
+                data_source="rule_based_estimates", status="pending",
+            ))
         return saved
 
     def list_recommendations(self, user: User, page: int, page_size: int):

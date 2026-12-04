@@ -3,6 +3,11 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.agents.adaptive_agent import (
+    ContextualLinUCBBandit,
+    build_player_context_vector,
+    compute_attack_reward,
+)
 from app.intelligence.reinforcement_learning.interface import RLState, compute_reward
 from app.models import Battle, PlayerPreference, PlayerProfile, RecommendationFeedback, RecommendationHistory, RLExperience
 
@@ -46,6 +51,21 @@ class AdaptationEngine:
         if pref is not None:
             learned = dict(pref.learned_weights or {})
             learned[strategy_name] = round(max(min(learned.get(strategy_name, 0.0) + delta, 3.0), -3.0), 3)
+            # Update contextual LinUCB arm when actual battle outcome (stars/destruction) is available
+            if battle and (battle.stars is not None or battle.destruction_percentage is not None):
+                linucb_reward = compute_attack_reward(
+                    stars=battle.stars, destruction_percentage=battle.destruction_percentage
+                )
+                ctx = build_player_context_vector(
+                    player_th=player.town_hall_level if player else 10,
+                    enemy_th=None,
+                    avg_destruction=battle.destruction_percentage,
+                )
+                arms_map = dict(learned.get("_linucb") or {})
+                arms_map[strategy_name] = ContextualLinUCBBandit().update_arm(
+                    context=ctx, reward=linucb_reward, prev_state=arms_map.get(strategy_name),
+                )
+                learned["_linucb"] = arms_map
             pref.learned_weights = learned
 
         reward, breakdown = compute_reward(

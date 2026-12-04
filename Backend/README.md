@@ -88,4 +88,5 @@ Tests run against an isolated in-memory SQLite database with mocked external ser
 
 - [Frontend Integration Guide](docs/FRONTEND_INTEGRATION.md)
 - [ML & AI Integration Guide](docs/ML_INTEGRATION.md)
+- [Agent & Intelligence Engine Architecture](docs/AGENT_ARCHITECTURE.md)
 - [Sample API Requests & Responses](docs/SAMPLE_API.md)
