@@ -1,8 +1,0 @@
-============================= test session starts =============================
-platform win32 -- Python 3.14.3, pytest-9.2.0, pluggy-1.7.0
-rootdir: C:\Users\P.Pooja\Desktop\Jarvis\clash_of_clans_ai_war_room
-configfile: pytest.ini
-plugins: anyio-4.14.0, langsmith-0.16.8
-collected 1 item
-
-tests\test_auth_players.py 
