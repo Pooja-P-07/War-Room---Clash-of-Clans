@@ -200,12 +200,13 @@ export function AppProvider({ children }) {
         await warroomApi.planSchedule(6);
       }
 
-      const [dash, hist, beh, recs, sched] = await Promise.all([
+      const [dash, hist, beh, recs, sched, bps] = await Promise.all([
         warroomApi.dashboard(),
         warroomApi.listHistory().catch(() => []),
         warroomApi.getBehavior().catch(() => null),
         warroomApi.listRecommendations().catch(() => []),
         warroomApi.listSchedule().catch(() => []),
+        warroomApi.listBlueprints().catch(() => []),
       ]);
 
       setLiveDashboard(dash);
@@ -226,6 +227,7 @@ export function AppProvider({ children }) {
         setStrategyApproved(dash.current_strategy.status === "selected");
       }
       if (dash.current_battle) setLiveBattle(dash.current_battle);
+      if (Array.isArray(bps) && bps.length > 0) setLiveBlueprint(bps[0]);
       if (dash.notifications?.length) {
         setNotifications(
           dash.notifications.map((n) => ({

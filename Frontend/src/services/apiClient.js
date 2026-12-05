@@ -137,6 +137,7 @@ export const warroomApi = {
   selectStrategy: (id) => apiRequest(`/api/v1/strategies/${id}/select`, { method: "POST" }),
   getExplanations: (strategyId) => apiRequest(`/api/v1/explanations/strategy/${strategyId}`),
   createBlueprint: (strategyId) => apiRequest("/api/v1/blueprints", { method: "POST", body: { strategy_id: strategyId } }),
+  listBlueprints: () => apiRequest("/api/v1/blueprints?page=1&page_size=1"),
   exportBlueprint: (blueprintId) => apiRequest(`/api/v1/blueprints/${blueprintId}/export`),
 
   // Companion, Steps, Battles, Progress, History

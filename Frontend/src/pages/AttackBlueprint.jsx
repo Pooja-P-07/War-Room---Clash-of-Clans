@@ -103,7 +103,37 @@ export default function AttackBlueprint() {
     if (liveAnnots.length > 0) {
       setSelectedAnnotation(liveAnnots[0]);
     }
-  }, [liveBlueprint?.id, backendStatus]);
+  }, [liveBlueprint, backendStatus]);
+
+  const pathsList =
+    backendStatus === "online" && liveBlueprint?.annotations?.length
+      ? liveBlueprint.annotations
+          .filter((a) => (a.points || []).length >= 2 || a.annotation_type === "attack_direction")
+          .map((a, idx) => {
+            const pts = (a.points || []).map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`);
+            if (pts.length === 1) pts.push("50,50");
+            return {
+              id: `live-path-${idx}`,
+              points: pts.join(" "),
+              color: a.style?.color || (idx % 2 === 0 ? "#F5BD45" : "#55B9E8"),
+              dashed: a.annotation_type !== "attack_direction",
+            };
+          })
+      : BLUEPRINT_PATHS;
+
+  const spellRings =
+    backendStatus === "online" && liveBlueprint?.annotations?.length
+      ? liveBlueprint.annotations
+          .filter((a) => a.annotation_type === "spell_marker" || a.annotation_type === "threat_zone")
+          .slice(0, 4)
+          .map((a, idx) => ({
+            id: `live-ring-${idx}`,
+            cx: Math.round(((a.points?.[0]?.x) ?? 0.5) * 100),
+            cy: Math.round(((a.points?.[0]?.y) ?? 0.5) * 100),
+            r: Math.round(((a.radius) ?? 0.09) * 100),
+            color: a.annotation_type === "threat_zone" ? "#EF4444" : "#38BDF8",
+          }))
+      : [{ id: "demo-ring", cx: 54, cy: 47, r: 9.5, color: "#38BDF8" }];
 
   const filteredAnnotations = liveAnnots.filter((a) => {
     if (detailMode === "simplified" && a.detailedOnly) return false;
@@ -273,7 +303,7 @@ export default function AttackBlueprint() {
                   </defs>
 
                   {showPaths &&
-                    BLUEPRINT_PATHS.map((p) => (
+                    pathsList.map((p) => (
                       <polyline
                         key={p.id}
                         points={p.points}
@@ -286,10 +316,21 @@ export default function AttackBlueprint() {
                       />
                     ))}
 
-                  {/* Spell Clone / Rage Highlight Region over TH */}
-                  {visibleLayers.spell && (
-                    <circle cx="54" cy="47" r="9.5" fill="#38BDF8" fillOpacity="0.2" stroke="#38BDF8" strokeWidth="0.7" strokeDasharray="1.8 1" />
-                  )}
+                  {/* Spell / Threat Highlight Regions */}
+                  {visibleLayers.spell &&
+                    spellRings.map((ring) => (
+                      <circle
+                        key={ring.id}
+                        cx={ring.cx}
+                        cy={ring.cy}
+                        r={ring.r}
+                        fill={ring.color}
+                        fillOpacity="0.18"
+                        stroke={ring.color}
+                        strokeWidth="0.7"
+                        strokeDasharray="1.8 1"
+                      />
+                    ))}
                 </svg>
 
                 {/* Numbered Annotation Markers */}

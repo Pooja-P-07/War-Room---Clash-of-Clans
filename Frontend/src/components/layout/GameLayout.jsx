@@ -93,6 +93,7 @@ export function GameLayout({ children }) {
     setCompanionOpen,
     setCompanionMinimized,
     warRoomStatus,
+    backendStatus,
   } = useApp();
 
   const [collapsed, setCollapsed] = useState(false);
@@ -307,7 +308,7 @@ export function GameLayout({ children }) {
                     : "bg-[#85898B]"
                 }`}
               />
-              War Room: {warRoomStatus} (Demo)
+              War Room: {warRoomStatus} ({backendStatus === "online" ? "Live" : "Demo"})
             </Link>
           </div>
 
