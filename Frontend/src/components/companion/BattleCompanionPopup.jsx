@@ -33,12 +33,14 @@ export function BattleCompanionPopup() {
     setCurrentAttackStep,
     completedAttackSteps,
     toggleAttackStepComplete,
+    resetAttackProgress,
     addToast,
   } = useApp();
 
   const stepData = ATTACK_STEPS[currentAttackStep] || ATTACK_STEPS[0];
   const isCompleted = completedAttackSteps.includes(stepData.step);
   const allCompleted = completedAttackSteps.length >= ATTACK_STEPS.length;
+  const isLastStep = currentAttackStep === ATTACK_STEPS.length - 1;
 
   const handleNext = () => {
     if (currentAttackStep < ATTACK_STEPS.length - 1) {
@@ -177,7 +179,7 @@ export function BattleCompanionPopup() {
                   <ChevronLeft className="w-3.5 h-3.5" /> Prev
                 </GameButton>
 
-                {allCompleted ? (
+                {allCompleted && isLastStep ? (
                   <div className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#315B35]/90 border border-[#9FE062]/60 text-xs font-extrabold text-[#FFF9E8] select-none">
                     <CheckCircle2 className="w-3.5 h-3.5 text-[#9FE062]" />
                     Completed
@@ -194,11 +196,14 @@ export function BattleCompanionPopup() {
                   </GameButton>
                 )}
 
-                {allCompleted ? (
+                {allCompleted && isLastStep ? (
                   <GameButton
                     variant="red"
                     size="sm"
-                    onClick={() => setCompanionOpen(false)}
+                    onClick={() => {
+                      resetAttackProgress();
+                      setCompanionOpen(false);
+                    }}
                   >
                     End <X className="w-3.5 h-3.5" />
                   </GameButton>
@@ -207,7 +212,7 @@ export function BattleCompanionPopup() {
                     variant="stone"
                     size="sm"
                     onClick={handleNext}
-                    disabled={currentAttackStep === ATTACK_STEPS.length - 1}
+                    disabled={isLastStep}
                   >
                     Next <ChevronRight className="w-3.5 h-3.5" />
                   </GameButton>

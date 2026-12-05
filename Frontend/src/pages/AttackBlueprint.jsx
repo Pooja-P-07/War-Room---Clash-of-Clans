@@ -136,6 +136,7 @@ export default function AttackBlueprint() {
             <GameButton
               variant="gold"
               onClick={() => {
+                setCurrentAttackStep(0);
                 setCompanionOpen(true);
                 setCompanionMinimized(false);
               }}
