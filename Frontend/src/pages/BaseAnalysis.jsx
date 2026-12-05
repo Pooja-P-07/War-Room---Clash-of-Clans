@@ -44,7 +44,11 @@ export default function BaseAnalysis() {
     addToast,
     backendStatus,
     liveAnalysis,
+    liveStrategy,
+    liveExecution,
+    player,
     runRealBaseAnalysis,
+    runRealWarRoom,
   } = useApp();
 
   const fileInputRef = useRef(null);
@@ -69,18 +73,24 @@ export default function BaseAnalysis() {
 
   const structuresList =
     backendStatus === "online" && liveAnalysis?.structures?.length
-      ? liveAnalysis.structures.map((s, idx) => ({
-          id: s.id || `live-s-${idx}`,
-          name: s.structure_type,
-          type: s.category || "Defense",
-          level: s.level ?? "?",
-          x: Math.round((s.x ?? 0.5) * 100),
-          y: Math.round((s.y ?? 0.5) * 100),
-          threat: (s.threat_level || "medium").toUpperCase(),
-          confidence: s.confidence != null ? Math.round(s.confidence * 100) : null,
-          source: s.source,
-          note: `Source: ${s.source}${liveAnalysis.is_mock ? " (MOCK)" : ""}`,
-        }))
+      ? liveAnalysis.structures.map((s, idx) => {
+          const rawThreat = (s.threat_level || "medium").toLowerCase();
+          const threatLabel = rawThreat.charAt(0).toUpperCase() + rawThreat.slice(1);
+          const confVal = s.confidence != null ? Math.round(s.confidence * 100) : null;
+          return {
+            id: s.id || `live-s-${idx}`,
+            label: s.structure_type || s.name || "Structure",
+            name: s.structure_type || s.name || "Structure",
+            type: s.category || "Defense",
+            level: s.level ?? "?",
+            x: Math.round((s.x ?? 0.5) * 100),
+            y: Math.round((s.y ?? 0.5) * 100),
+            threat: threatLabel,
+            confidence: confVal,
+            source: s.source || "scout",
+            note: `Source: ${s.source || "scout"}${liveAnalysis.is_mock ? " (MOCK)" : ""}`,
+          };
+        })
       : DETECTED_STRUCTURES;
 
   const threatZonesList =
@@ -106,6 +116,31 @@ export default function BaseAnalysis() {
         }))
       : OVERLAY_MARKERS.entryPoints;
 
+  const runFullScan = async (imageFile = selectedFileRef.current, targetName = uploadedBaseName) => {
+    setScanning(true);
+    try {
+      if (backendStatus === "online") {
+        const created = await runRealBaseAnalysis({
+          name: targetName || "Enemy War Base",
+          townHallLevel: player?.townHall || 15,
+          imageFile,
+        });
+        if (created?.base?.id) {
+          await runRealWarRoom({
+            enemyBaseId: created.base.id,
+            analysisId: created.analysis?.id,
+          });
+        }
+      } else {
+        await analyzeEnemyBaseDemo({ name: targetName });
+        setBaseAnalysisDone(true);
+        addToast("Base Analysis Complete (Offline Demo)", "Simulated structure detection & threat zones updated.", "green");
+      }
+    } finally {
+      setScanning(false);
+    }
+  };
+
   const handleFile = (file) => {
     if (!file || !file.type.startsWith("image/")) {
       addToast("Unsupported File", "Please upload a PNG, JPG, or WebP village screenshot.", "red");
@@ -117,27 +152,14 @@ export default function BaseAnalysis() {
       setUploadedBaseImage(e.target.result);
       setUploadedBaseName(file.name);
       setBaseAnalysisDone(false);
-      addToast("Screenshot Loaded", `${file.name} ready. Click "Analyze Base" to run scan.`, "sky");
+      addToast("Screenshot Loaded", `Analyzing ${file.name} & generating War Room strategies...`, "sky");
+      runFullScan(file, file.name).catch(() => {});
     };
     reader.readAsDataURL(file);
   };
 
   const handleAnalyze = async () => {
-    setScanning(true);
-    try {
-      if (backendStatus === "online") {
-        await runRealBaseAnalysis({
-          name: uploadedBaseName,
-          imageFile: selectedFileRef.current,
-        });
-      } else {
-        await analyzeEnemyBaseDemo({ name: uploadedBaseName });
-        setBaseAnalysisDone(true);
-        addToast("Base Analysis Complete (Offline Demo)", "Simulated structure detection & threat zones updated.", "green");
-      }
-    } finally {
-      setScanning(false);
-    }
+    await runFullScan(selectedFileRef.current, uploadedBaseName);
   };
 
   const handleUseDemoBase = () => {
@@ -488,32 +510,140 @@ export default function BaseAnalysis() {
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className="px-2.5 py-1 rounded-lg bg-[#315B35] text-white text-xs font-extrabold">
-                  Confidence: {selectedMarker.confidence}% (Demo)
+                  {selectedMarker.confidence != null
+                    ? `Confidence: ${selectedMarker.confidence}%`
+                    : `Source: ${selectedMarker.source || "Scout"}`}
+                  {backendStatus !== "online" ? " (Demo)" : ""}
                 </span>
               </div>
             </div>
           )}
         </GamePanel>
 
-        {/* Right Analysis Results Panel */}
+        {/* Right Analysis Results & Live Strategy Panel */}
         <div className="xl:col-span-4 space-y-4">
           <GamePanel variant="wood" className="space-y-3">
-            <h2 className="font-display text-lg text-[#FFD97D] flex items-center gap-2">
-              <ShieldAlert className="w-5 h-5 text-[#FF9B94]" /> Threat Assessment (Demo)
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg text-[#FFD97D] flex items-center gap-2">
+                <ShieldAlert className="w-5 h-5 text-[#FF9B94]" />{" "}
+                {backendStatus === "online" && liveAnalysis ? "Live Map & Threat Assessment" : "Threat Assessment (Demo)"}
+              </h2>
+              {backendStatus === "online" && liveAnalysis && (
+                <GameBadge tone={liveAnalysis.is_mock ? "gold" : "green"}>
+                  {liveAnalysis.analyzer || "opencv"}
+                </GameBadge>
+              )}
+            </div>
             <p className="text-xs font-semibold text-[#F7EED7] leading-relaxed">
-              {DEFAULT_ENEMY_BASE.summary}
+              {backendStatus === "online" && liveAnalysis?.summary
+                ? liveAnalysis.summary
+                : DEFAULT_ENEMY_BASE.summary}
             </p>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 rounded-xl bg-[#4A2B18] border border-[#A66B3D]/50">
-                <p className="text-[#E6CFAF] font-bold">Air vs Ground</p>
-                <p className="text-sm font-black text-[#9BE2FF]">Air Favored (84%)</p>
+                <p className="text-[#E6CFAF] font-bold">Best Entry Side</p>
+                <p className="text-sm font-black text-[#9BE2FF]">
+                  {backendStatus === "online" && entryPointsList.length
+                    ? entryPointsList[0].label
+                    : "Air Favored (84%)"}
+                </p>
               </div>
               <div className="p-2.5 rounded-xl bg-[#4A2B18] border border-[#A66B3D]/50">
-                <p className="text-[#E6CFAF] font-bold">Estimated CC</p>
-                <p className="text-xs font-black text-[#FFD97D] mt-0.5">Hound + 2 Headhunters</p>
+                <p className="text-[#E6CFAF] font-bold">OpenCV Map Scan</p>
+                <p className="text-xs font-black text-[#FFD97D] mt-0.5">
+                  {backendStatus === "online" && liveAnalysis?.image_metadata?.width
+                    ? `${liveAnalysis.image_metadata.width}×${liveAnalysis.image_metadata.height} · ${liveAnalysis.image_metadata.contour_count ?? 0} contours`
+                    : "Hound + 2 Headhunters"}
+                </p>
               </div>
             </div>
+          </GamePanel>
+
+          {/* Live AI Agent & Model Strategies Panel */}
+          <GamePanel variant="forest" className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg text-[#FFD97D]">AI Agent Strategies</h2>
+              <GameBadge tone={liveStrategy ? (liveStrategy.approved ? "green" : "gold") : "sky"}>
+                {scanning
+                  ? "Agents Running..."
+                  : liveStrategy
+                  ? liveStrategy.approved
+                    ? "Approved"
+                    : "Needs Review"
+                  : "Awaiting Scan"}
+              </GameBadge>
+            </div>
+            {liveStrategy ? (
+              <div className="space-y-2.5">
+                <div className="p-3 rounded-xl bg-[#1A3323]/90 border border-[#F5BD45]/60 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-black text-[#FFF9E8]">{liveStrategy.name}</span>
+                    {liveStrategy.confidence != null && (
+                      <span className="text-[11px] font-black text-[#9FE062]">
+                        {Math.round(liveStrategy.confidence * 100)}% conf
+                      </span>
+                    )}
+                  </div>
+                  {liveStrategy.summary && (
+                    <p className="text-xs font-semibold text-[#CBE4B6]">{liveStrategy.summary}</p>
+                  )}
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {(liveStrategy.army_composition || []).slice(0, 5).map((tr, i) => (
+                      <span
+                        key={i}
+                        className="px-2 py-0.5 rounded bg-[#315B35] text-[10px] font-bold text-[#FFF9E8]"
+                      >
+                        {tr.count ? `${tr.count}× ` : ""}
+                        {tr.name || tr.troop || tr}
+                      </span>
+                    ))}
+                  </div>
+                  {liveExecution && (
+                    <p className="text-[11px] font-bold text-[#9BE2FF] pt-1">
+                      Agents: Scout → Tactician → Critic ({liveExecution.revision_count ?? 0} revisions) → Chief Reviewer
+                    </p>
+                  )}
+                </div>
+
+                {(liveStrategy.alternatives || []).length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#E6CFAF]">
+                      Alternative Strategies
+                    </p>
+                    {liveStrategy.alternatives.slice(0, 2).map((alt, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2 rounded-lg bg-[#1A3323]/70 border border-[#3E6444] flex items-center justify-between gap-2"
+                      >
+                        <span className="text-xs font-bold text-[#FFF9E8] truncate">
+                          {alt.name || alt.strategy_name || "Alternative"}
+                        </span>
+                        <span className="text-[10px] font-bold text-[#FFD97D] shrink-0">
+                          {alt.fit_score != null ? `${Math.round(alt.fit_score * 100)}%` : "Alt"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2 pt-1">
+                  <Link to="/battle/blueprint" className="flex-1">
+                    <GameButton variant="gold" className="w-full justify-center text-xs">
+                      View Blueprint
+                    </GameButton>
+                  </Link>
+                  <Link to="/war-room/agents" className="flex-1">
+                    <GameButton variant="green" className="w-full justify-center text-xs">
+                      War Room
+                    </GameButton>
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs font-semibold text-[#CBE4B6]">
+                Upload an enemy base image or click &ldquo;Analyze Base&rdquo; to run OpenCV map analysis and generate Scout/Tactician/Critic/Chief strategies here.
+              </p>
+            )}
           </GamePanel>
 
           <GamePanel variant="forest" className="space-y-3">
@@ -555,7 +685,9 @@ export default function BaseAnalysis() {
                     >
                       {st.threat}
                     </span>
-                    <p className="text-[10px] font-bold text-[#B3D69A] mt-0.5">{st.confidence}%</p>
+                    <p className="text-[10px] font-bold text-[#B3D69A] mt-0.5">
+                      {st.confidence != null ? `${st.confidence}%` : st.source || "Rule"}
+                    </p>
                   </div>
                 </button>
               ))}

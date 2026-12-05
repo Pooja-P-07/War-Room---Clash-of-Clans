@@ -17,6 +17,15 @@ def image_stats(path: str) -> dict:
     h, w = img.shape[:2]
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     edges = cv2.Canny(gray, 100, 200)
+    contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    significant_contours = sum(1 for c in contours if cv2.contourArea(c) >= 24)
+    mid_y, mid_x = max(h // 2, 1), max(w // 2, 1)
+    quadrants = {
+        "nw": round(float((edges[:mid_y, :mid_x] > 0).mean()), 4),
+        "ne": round(float((edges[:mid_y, mid_x:] > 0).mean()), 4),
+        "sw": round(float((edges[mid_y:, :mid_x] > 0).mean()), 4),
+        "se": round(float((edges[mid_y:, mid_x:] > 0).mean()), 4),
+    }
     small = cv2.resize(img, (32, 32)).reshape(-1, 3).astype(np.float32)
     criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 10, 1.0)
     _, labels, centers = cv2.kmeans(small, 3, None, criteria, 1, cv2.KMEANS_PP_CENTERS)
@@ -29,6 +38,8 @@ def image_stats(path: str) -> dict:
         "width": int(w), "height": int(h),
         "mean_brightness": round(float(gray.mean()), 2),
         "edge_density": round(float((edges > 0).mean()), 4),
+        "contour_count": int(significant_contours),
+        "quadrant_edge_density": quadrants,
         "dominant_colors": dominant,
         "processor": "opencv",
     }
