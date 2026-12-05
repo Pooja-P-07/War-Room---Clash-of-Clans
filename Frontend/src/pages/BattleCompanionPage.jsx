@@ -61,6 +61,12 @@ export default function BattleCompanionPage() {
               <Bot className="w-4 h-4" />
               {companionOpen ? "Hide Floating Popup" : "Launch Floating Popup"}
             </GameButton>
+            <GameButton
+              variant="gold"
+              onClick={() => window.dispatchEvent(new CustomEvent("warroom:popout-companion"))}
+            >
+              Pop Out Over Game Window
+            </GameButton>
             <Link to="/battle/blueprint">
               <GameButton variant="stone">
                 <Map className="w-4 h-4" /> Test Over Blueprint
