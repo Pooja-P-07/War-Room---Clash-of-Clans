@@ -342,8 +342,13 @@ export function GameLayout({ children }) {
             {/* Companion Quick Toggle */}
             <button
               onClick={() => {
-                setCompanionOpen((o) => !o);
-                setCompanionMinimized(false);
+                if (!companionOpen) {
+                  setCompanionOpen(true);
+                  setCompanionMinimized(false);
+                  window.dispatchEvent(new CustomEvent("warroom:popout-companion"));
+                } else {
+                  setCompanionOpen(false);
+                }
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border-2 transition-all ${
                 companionOpen

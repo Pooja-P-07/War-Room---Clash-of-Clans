@@ -169,6 +169,7 @@ export default function AttackBlueprint() {
                 setCurrentAttackStep(0);
                 setCompanionOpen(true);
                 setCompanionMinimized(false);
+                window.dispatchEvent(new CustomEvent("warroom:popout-companion"));
               }}
             >
               <Bot className="w-4 h-4" /> Launch Companion Popup

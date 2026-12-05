@@ -250,7 +250,7 @@ export function BattleCompanionPopup() {
         )}
 
       <AnimatePresence>
-        {companionOpen && !pipContainer && (
+        {companionOpen && (
         <motion.div
           drag
           dragMomentum={false}

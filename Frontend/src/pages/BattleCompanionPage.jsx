@@ -54,8 +54,13 @@ export default function BattleCompanionPage() {
             <GameButton
               variant={companionOpen ? "green" : "gold"}
               onClick={() => {
-                setCompanionOpen((o) => !o);
-                setCompanionMinimized(false);
+                if (!companionOpen) {
+                  setCompanionOpen(true);
+                  setCompanionMinimized(false);
+                  window.dispatchEvent(new CustomEvent("warroom:popout-companion"));
+                } else {
+                  setCompanionOpen(false);
+                }
               }}
             >
               <Bot className="w-4 h-4" />
