@@ -16,7 +16,7 @@ export async function analyzeEnemyBaseLive({ name = "Target Base", townHallLevel
   if (imageFile) {
     await warroomApi.uploadBaseImage(base.id, imageFile);
   }
-  const analysis = await warroomApi.runAnalysis(base.id);
+  const analysis = await warroomApi.runAnalysis(base.id, imageFile ? "ocr_map" : null);
   return { base, analysis, isDemoOutput: Boolean(analysis.is_mock) };
 }
 
