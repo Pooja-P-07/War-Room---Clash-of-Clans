@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   ZoomIn,
@@ -35,6 +35,7 @@ export default function AttackBlueprint() {
     setCurrentAttackStep,
     backendStatus,
     liveBlueprint,
+    liveStrategy,
   } = useApp();
 
   const [detailMode, setDetailMode] = useState("detailed"); // simplified | detailed
@@ -51,17 +52,58 @@ export default function AttackBlueprint() {
 
   const liveAnnots =
     backendStatus === "online" && liveBlueprint?.annotations?.length
-      ? liveBlueprint.annotations.map((a, idx) => ({
-          id: a.id || `bp-${idx}`,
-          step: a.step_number || idx + 1,
-          layer: a.annotation_type === "threat_zone" ? "threat" : a.annotation_type === "spell_marker" ? "spell" : "deployment",
-          label: a.label || a.annotation_type,
-          x: Math.round(((a.points?.[0]?.x) ?? 0.5) * 100),
-          y: Math.round(((a.points?.[0]?.y) ?? 0.5) * 100),
-          detail: a.explanation || "",
-          detailedOnly: false,
-        }))
+      ? liveBlueprint.annotations.map((a, idx) => {
+          const matchingStep = (liveStrategy?.steps || []).find(
+            (s) => a.step_number && s.step_number === a.step_number
+          );
+          const layer =
+            a.annotation_type === "threat_zone" || a.annotation_type === "important_structure"
+              ? "threat"
+              : a.annotation_type === "spell_marker"
+              ? "spell"
+              : a.annotation_type === "attack_direction"
+              ? "direction"
+              : a.annotation_type === "entry_point"
+              ? "funnel"
+              : "deployment";
+          const typeLabel = (a.annotation_type || "deployment")
+            .replace(/_/g, " ")
+            .replace(/\b\w/g, (c) => c.toUpperCase());
+          const stepTitle =
+            a.label || matchingStep?.action || `${typeLabel} #${a.step_number || idx + 1}`;
+          return {
+            id: a.id || `bp-${idx}`,
+            step: a.step_number || idx + 1,
+            layer,
+            type: typeLabel,
+            title: stepTitle,
+            label: stepTitle,
+            x: Math.round(((a.points?.[0]?.x) ?? 0.5) * 100),
+            y: Math.round(((a.points?.[0]?.y) ?? 0.5) * 100),
+            action: matchingStep?.action || a.explanation || stepTitle,
+            reason:
+              a.explanation ||
+              matchingStep?.purpose ||
+              matchingStep?.explanation ||
+              "Generated from live Scout & Tactician map analysis.",
+            troops: matchingStep?.unit_name
+              ? `${matchingStep.quantity ? `${matchingStep.quantity}x ` : ""}${matchingStep.unit_name}`
+              : typeLabel,
+            warning:
+              a.annotation_type === "threat_zone"
+                ? a.explanation || "High-DPS threat zone — plan Freeze/Warden timing carefully."
+                : matchingStep?.timing_cue || "Verify funnel and watch Clan Castle / trap triggers.",
+            detail: a.explanation || "",
+            detailedOnly: false,
+          };
+        })
       : BLUEPRINT_ANNOTATIONS;
+
+  useEffect(() => {
+    if (liveAnnots.length > 0) {
+      setSelectedAnnotation(liveAnnots[0]);
+    }
+  }, [liveBlueprint?.id, backendStatus]);
 
   const filteredAnnotations = liveAnnots.filter((a) => {
     if (detailMode === "simplified" && a.detailedOnly) return false;
@@ -87,7 +129,7 @@ export default function AttackBlueprint() {
           { label: "Attack Blueprints" },
         ]}
         title="Annotated Attack Blueprints"
-        subtitle={`Visual tactical map for ${activeStrategy.name}. Click numbered markers to inspect timing, troops, and warnings.`}
+        subtitle={`Visual tactical map for ${(backendStatus === "online" && liveStrategy?.name) || activeStrategy.name}. Click numbered markers to inspect timing, troops, and warnings.`}
         badge={{ label: "Major USP • Interactive Map", tone: "gold" }}
         actions={
           <>
