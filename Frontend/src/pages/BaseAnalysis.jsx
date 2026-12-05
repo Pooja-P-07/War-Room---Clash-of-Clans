@@ -42,9 +42,13 @@ export default function BaseAnalysis() {
     baseAnalysisDone,
     setBaseAnalysisDone,
     addToast,
+    backendStatus,
+    liveAnalysis,
+    runRealBaseAnalysis,
   } = useApp();
 
   const fileInputRef = useRef(null);
+  const selectedFileRef = useRef(null);
   const [draggingFile, setDraggingFile] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -63,27 +67,77 @@ export default function BaseAnalysis() {
 
   const [selectedMarker, setSelectedMarker] = useState(DETECTED_STRUCTURES[0]);
 
+  const structuresList =
+    backendStatus === "online" && liveAnalysis?.structures?.length
+      ? liveAnalysis.structures.map((s, idx) => ({
+          id: s.id || `live-s-${idx}`,
+          name: s.structure_type,
+          type: s.category || "Defense",
+          level: s.level ?? "?",
+          x: Math.round((s.x ?? 0.5) * 100),
+          y: Math.round((s.y ?? 0.5) * 100),
+          threat: (s.threat_level || "medium").toUpperCase(),
+          confidence: s.confidence != null ? Math.round(s.confidence * 100) : null,
+          source: s.source,
+          note: `Source: ${s.source}${liveAnalysis.is_mock ? " (MOCK)" : ""}`,
+        }))
+      : DETECTED_STRUCTURES;
+
+  const threatZonesList =
+    backendStatus === "online" && liveAnalysis?.threat_zones?.length
+      ? liveAnalysis.threat_zones.map((tz, idx) => ({
+          id: `live-tz-${idx}`,
+          x: Math.round((tz.x ?? 0.5) * 100),
+          y: Math.round((tz.y ?? 0.5) * 100),
+          r: Math.round((tz.radius ?? 0.12) * 100),
+          severity: tz.level || "high",
+          detail: `Members: ${(tz.members || []).join(", ")} (score ${tz.threat_score})`,
+        }))
+      : OVERLAY_MARKERS.threatZones;
+
+  const entryPointsList =
+    backendStatus === "online" && liveAnalysis?.entry_points?.length
+      ? liveAnalysis.entry_points.map((ep, idx) => ({
+          id: `live-ep-${idx}`,
+          x: Math.round((ep.x ?? 0.5) * 100),
+          y: Math.round((ep.y ?? 0.5) * 100),
+          label: `${ep.side} (Safety ${Math.round((ep.relative_safety ?? 0.5) * 100)}%)`,
+          reason: ep.reason,
+        }))
+      : OVERLAY_MARKERS.entryPoints;
+
   const handleFile = (file) => {
     if (!file || !file.type.startsWith("image/")) {
       addToast("Unsupported File", "Please upload a PNG, JPG, or WebP village screenshot.", "red");
       return;
     }
+    selectedFileRef.current = file;
     const reader = new FileReader();
     reader.onload = (e) => {
       setUploadedBaseImage(e.target.result);
       setUploadedBaseName(file.name);
       setBaseAnalysisDone(false);
-      addToast("Screenshot Loaded", `${file.name} ready. Click "Analyze Base" to run demo scan.`, "sky");
+      addToast("Screenshot Loaded", `${file.name} ready. Click "Analyze Base" to run scan.`, "sky");
     };
     reader.readAsDataURL(file);
   };
 
   const handleAnalyze = async () => {
     setScanning(true);
-    await analyzeEnemyBaseDemo({ name: uploadedBaseName });
-    setScanning(false);
-    setBaseAnalysisDone(true);
-    addToast("Base Analysis Complete", "Simulated structure detection & threat zones updated.", "green");
+    try {
+      if (backendStatus === "online") {
+        await runRealBaseAnalysis({
+          name: uploadedBaseName,
+          imageFile: selectedFileRef.current,
+        });
+      } else {
+        await analyzeEnemyBaseDemo({ name: uploadedBaseName });
+        setBaseAnalysisDone(true);
+        addToast("Base Analysis Complete (Offline Demo)", "Simulated structure detection & threat zones updated.", "green");
+      }
+    } finally {
+      setScanning(false);
+    }
   };
 
   const handleUseDemoBase = () => {
@@ -121,7 +175,12 @@ export default function BaseAnalysis() {
         ]}
         title="Enemy Base Analysis"
         subtitle="Upload an enemy village screenshot or inspect the built-in war target with interactive threat overlays."
-        badge={{ label: "Simulated Demo Output", tone: "sky" }}
+        badge={{
+          label: backendStatus === "online"
+            ? (liveAnalysis?.is_mock ? "Backend Live (Mock Vision)" : "Backend Live")
+            : "Offline Demo Output",
+          tone: backendStatus === "online" ? "green" : "sky",
+        }}
         actions={
           <>
             <GameButton variant="gold" onClick={handleAnalyze} disabled={scanning}>
@@ -280,7 +339,7 @@ export default function BaseAnalysis() {
               {baseAnalysisDone && (
                 <div className="absolute inset-0">
                   {activeOverlays.threatZones &&
-                    OVERLAY_MARKERS.threatZones.map((tz) => (
+                    threatZonesList.map((tz) => (
                       <button
                         key={tz.id}
                         onClick={(e) => {
@@ -337,7 +396,7 @@ export default function BaseAnalysis() {
                     ))}
 
                   {activeOverlays.entryPoints &&
-                    OVERLAY_MARKERS.entryPoints.map((ep) => (
+                    entryPointsList.map((ep) => (
                       <button
                         key={ep.id}
                         onClick={(e) => {
@@ -382,7 +441,7 @@ export default function BaseAnalysis() {
                     ))}
 
                   {/* Clickable Structure Pins */}
-                  {DETECTED_STRUCTURES.slice(0, 9).map((st) => (
+                  {structuresList.slice(0, 9).map((st) => (
                     <button
                       key={st.id}
                       onClick={(e) => {
@@ -460,10 +519,10 @@ export default function BaseAnalysis() {
           <GamePanel variant="forest" className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg text-[#FFD97D]">Detected Structures</h2>
-              <GameBadge tone="sky">{DETECTED_STRUCTURES.length} Groups</GameBadge>
+              <GameBadge tone="sky">{structuresList.length} Groups</GameBadge>
             </div>
             <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-              {DETECTED_STRUCTURES.map((st) => (
+              {structuresList.map((st) => (
                 <button
                   key={st.id}
                   onClick={() => setSelectedMarker(st)}

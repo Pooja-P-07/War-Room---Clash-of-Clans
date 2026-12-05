@@ -4,12 +4,28 @@ import { ArrowUpCircle, CheckCircle2, CalendarClock, Sparkles } from "lucide-rea
 import { useApp } from "../context/AppContext";
 import { ResourceIcon } from "../components/game-ui/ClashIcons";
 import { PageHeader, GamePanel, GameButton, GameBadge } from "../components/game-ui/GameUI";
+import { warroomApi } from "../services/apiClient";
 
 const PRIORITIES = ["Critical", "High", "Medium", "Low"];
 
 export default function UpgradeAdvisor() {
-  const { upgradePriorities, setUpgradePriorities, setScheduleTasks, addToast } = useApp();
+  const { upgradePriorities, setUpgradePriorities, setScheduleTasks, addToast, backendStatus, refreshBackendData } = useApp();
   const [filterPriority, setFilterPriority] = useState("All");
+  const [recomputing, setRecomputing] = useState(false);
+
+  const handleRecalculate = async () => {
+    setRecomputing(true);
+    try {
+      await warroomApi.generateUpgrades(10);
+      await warroomApi.planSchedule(6);
+      await refreshBackendData();
+      addToast("Upgrades Recalculated", "MCDA + DAG priorities refreshed from backend.", "green");
+    } catch (err) {
+      addToast("Recalculation Failed", err.message, "red");
+    } finally {
+      setRecomputing(false);
+    }
+  };
 
   const changePriority = (id, nextPriority) => {
     setUpgradePriorities((prev) =>
@@ -65,13 +81,24 @@ export default function UpgradeAdvisor() {
         ]}
         title="Upgrade Priority Advisor"
         subtitle="AI-ranked village & lab upgrades tied to your preferred Hydra attacks, past failures, and CWL schedule."
-        badge={{ label: "Personalized Demo Advisor", tone: "gold" }}
+        badge={{
+          label: backendStatus === "online" ? "Backend Live • MCDA + DAG" : "Personalized Demo Advisor",
+          tone: backendStatus === "online" ? "green" : "gold",
+        }}
         actions={
-          <Link to="/village/planner">
-            <GameButton variant="green">
-              <CalendarClock className="w-4 h-4" /> Open Schedule Planner
-            </GameButton>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {backendStatus === "online" && (
+              <GameButton variant="sky" onClick={handleRecalculate} disabled={recomputing}>
+                <Sparkles className={`w-4 h-4 ${recomputing ? "animate-spin" : ""}`} />
+                {recomputing ? "Recalculating..." : "Recalculate Priorities"}
+              </GameButton>
+            )}
+            <Link to="/village/planner">
+              <GameButton variant="green">
+                <CalendarClock className="w-4 h-4" /> Open Schedule Planner
+              </GameButton>
+            </Link>
+          </div>
         }
       />
 

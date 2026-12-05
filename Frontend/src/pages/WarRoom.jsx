@@ -29,14 +29,25 @@ const AGENT_ICONS = {
 };
 
 export default function WarRoom() {
-  const { strategyApproved, setStrategyApproved, addToast, addLiveEvent } = useApp();
+  const {
+    strategyApproved,
+    setStrategyApproved,
+    addToast,
+    addLiveEvent,
+    backendStatus,
+    busyAction,
+    liveExecution,
+    liveStrategy,
+    runRealWarRoom,
+    approveRealStrategy,
+  } = useApp();
 
   const [simState, setSimState] = useState("Completed"); // Idle | Running | Paused | Completed
   const [activeIndex, setActiveIndex] = useState(WAR_ROOM_AGENTS.length);
   const [expandedIds, setExpandedIds] = useState(["scout", "critic"]);
 
   useEffect(() => {
-    if (simState !== "Running") return;
+    if (backendStatus === "online" || simState !== "Running") return;
 
     const timer = setTimeout(() => {
       setActiveIndex((prev) => {
@@ -50,9 +61,21 @@ export default function WarRoom() {
       });
     }, 1100);
     return () => clearTimeout(timer);
-  }, [simState, addToast, addLiveEvent]);
+  }, [backendStatus, simState, addToast, addLiveEvent]);
 
-  const handleStart = () => {
+  const handleStart = async () => {
+    if (backendStatus === "online") {
+      setSimState("Running");
+      setActiveIndex(0);
+      try {
+        await runRealWarRoom();
+        setActiveIndex(WAR_ROOM_AGENTS.length);
+        setSimState("Completed");
+      } catch {
+        setSimState("Idle");
+      }
+      return;
+    }
     setActiveIndex(0);
     setSimState("Running");
     addToast("War Room Simulation Started", "Agents are collaborating sequentially (Demo).", "sky");
@@ -246,12 +269,21 @@ export default function WarRoom() {
                 <MessageSquare className="w-5 h-5 text-[#70452B]" /> Agent Comms Timeline
               </h2>
               <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-[#70452B] text-[#FFD97D]">
-                Demo Log
+                {backendStatus === "online" && liveExecution?.messages?.length ? "Live Debate Log" : "Demo Log"}
               </span>
             </div>
 
             <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
-              {AGENT_COMMS_TIMELINE.map((c, idx) => {
+              {(backendStatus === "online" && liveExecution?.messages?.length
+                ? liveExecution.messages.map((m, i) => ({
+                    id: m.id || `lm-${i}`,
+                    from: m.payload?.structured?.sender_agent || m.agent_name,
+                    to: m.payload?.structured?.recipient_agent || "chief_reviewer",
+                    time: m.payload?.structured ? `Round ${m.payload.structured.debate_round}` : `#${i + 1}`,
+                    message: m.content,
+                  }))
+                : AGENT_COMMS_TIMELINE
+              ).map((c, idx) => {
                 const visible = idx <= activeIndex;
                 return (
                   <div

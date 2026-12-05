@@ -16,9 +16,20 @@ export default function BattleCompanionPage() {
     setCurrentAttackStep,
     completedAttackSteps,
     toggleAttackStepComplete,
+    backendStatus,
+    liveStrategy,
   } = useApp();
 
-  const activeCue = ATTACK_STEPS[currentAttackStep] || ATTACK_STEPS[0];
+  const stepsSource = liveStrategy?.steps?.length
+    ? liveStrategy.steps.map((s) => ({
+        step: s.step_number,
+        title: s.unit_name || `Step ${s.step_number}`,
+        instruction: s.action,
+        tip: s.explanation || s.purpose,
+        time: s.timing_hint || "",
+      }))
+    : ATTACK_STEPS;
+  const activeCue = stepsSource[currentAttackStep] || stepsSource[0];
 
   return (
     <div className="space-y-6">
@@ -30,7 +41,10 @@ export default function BattleCompanionPage() {
         ]}
         title="Battle Companion"
         subtitle="Compact, floating tactical assistant that delivers step-by-step deployment reminders over your Blueprint or Attack Progress view."
-        badge={{ label: "Major USP • Contextual Demo", tone: "gold" }}
+        badge={{
+          label: backendStatus === "online" && liveStrategy ? "Live Backend Companion" : "Major USP • Contextual Demo",
+          tone: backendStatus === "online" ? "green" : "gold",
+        }}
         actions={
           <>
             <GameButton

@@ -32,8 +32,43 @@ const FACTOR_CHART_DATA = [
 ];
 
 export default function ExplainableAI() {
-  const { activeStrategy, strategyApproved, setStrategyApproved, addToast } = useApp();
+  const {
+    activeStrategy,
+    strategyApproved,
+    setStrategyApproved,
+    addToast,
+    backendStatus,
+    liveStrategy,
+    liveExplanations,
+    approveRealStrategy,
+  } = useApp();
   const [openAgent, setOpenAgent] = useState("critic");
+
+  const hasLive = backendStatus === "online" && liveExplanations.length > 0;
+  const rejectedList =
+    hasLive && liveStrategy?.alternatives?.length
+      ? liveStrategy.alternatives.map((a) => ({
+          name: a.name,
+          pros: [a.rationale || `Style: ${a.attack_style}`],
+          cons: [a.rejected_reason || `Score: ${a.score}`],
+          reasonRejected: a.rejected_reason || `Scored ${a.score} below ${liveStrategy.name}`,
+        }))
+      : EXPLAINABLE_AI_DATA.rejectedAlternatives;
+
+  const evidenceList = hasLive
+    ? liveExplanations.flatMap((e) => e.supporting_observations || []).slice(0, 6)
+    : EXPLAINABLE_AI_DATA.evidence;
+
+  const risksList = hasLive
+    ? Array.from(new Set(liveExplanations.flatMap((e) => e.potential_risks || []))).slice(0, 6)
+    : EXPLAINABLE_AI_DATA.risks;
+
+  const uncertaintiesList = hasLive
+    ? [
+        `Confidence is estimated (${liveExplanations.find((e) => e.confidence != null)?.confidence ?? "N/A"}), not calibrated probability.`,
+        `Source: ${liveStrategy?.source || "mock_llm"}`,
+      ]
+    : EXPLAINABLE_AI_DATA.uncertainties;
 
   return (
     <div className="space-y-6">
@@ -45,12 +80,21 @@ export default function ExplainableAI() {
         ]}
         title="Explainable AI Dashboard"
         subtitle="Transparent, evidence-backed strategic factors explaining why this attack plan beat alternatives."
-        badge={{ label: "Major USP • Evidence View", tone: "gold" }}
+        badge={{
+          label: backendStatus === "online" && liveExplanations.length
+            ? `Backend Live • ${liveExplanations.length} Explanations`
+            : "Major USP • Evidence View",
+          tone: backendStatus === "online" ? "green" : "gold",
+        }}
         actions={
           <>
             <GameButton
               variant={strategyApproved ? "green" : "gold"}
-              onClick={() => {
+              onClick={async () => {
+                if (backendStatus === "online" && liveStrategy?.id && !strategyApproved) {
+                  await approveRealStrategy(liveStrategy.id);
+                  return;
+                }
                 setStrategyApproved((s) => !s);
                 addToast(
                   strategyApproved ? "Approval Revoked" : "Strategy Approved",
@@ -174,7 +218,7 @@ export default function ExplainableAI() {
       <GamePanel variant="wood" className="space-y-3">
         <h2 className="font-display text-xl text-[#FFD97D]">Decision Comparison & Rejected Alternatives</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {EXPLAINABLE_AI_DATA.rejectedAlternatives.map((alt) => (
+          {rejectedList.map((alt) => (
             <div key={alt.name} className="p-4 rounded-xl bg-[#4A2B18] border border-[#A66B3D] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-lg text-[#FFF9E8]">{alt.name}</h3>
@@ -204,7 +248,7 @@ export default function ExplainableAI() {
           <h3 className="font-display text-lg text-[#BEF28B] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4" /> Supporting Evidence
           </h3>
-          {EXPLAINABLE_AI_DATA.evidence.map((e, i) => (
+          {evidenceList.map((e, i) => (
             <p key={i} className="text-xs font-semibold text-[#E6F2D9] p-2 rounded-lg bg-[#15281C]">
               {e}
             </p>
@@ -215,7 +259,7 @@ export default function ExplainableAI() {
           <h3 className="font-display text-lg text-[#9BE2FF] flex items-center gap-2">
             <HelpCircle className="w-4 h-4" /> Uncertainties
           </h3>
-          {EXPLAINABLE_AI_DATA.uncertainties.map((u, i) => (
+          {uncertaintiesList.map((u, i) => (
             <p key={i} className="text-xs font-semibold text-[#DDF5FF] p-2 rounded-lg bg-[#15281C]">
               {u}
             </p>
@@ -226,7 +270,7 @@ export default function ExplainableAI() {
           <h3 className="font-display text-lg text-[#FFB4AF] flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" /> Potential Risks
           </h3>
-          {EXPLAINABLE_AI_DATA.risks.map((r, i) => (
+          {risksList.map((r, i) => (
             <p key={i} className="text-xs font-semibold text-[#FFE3E1] p-2 rounded-lg bg-[#15281C]">
               {r}
             </p>

@@ -34,20 +34,30 @@ export default function LiveWarRoom() {
     currentAttackStep,
     activeStrategy,
     addToast,
+    backendStatus,
+    wsStatus,
+    busyAction,
+    liveStrategy,
+    runRealWarRoom,
+    approveRealStrategy,
   } = useApp();
 
   useEffect(() => {
-    if (warRoomStatus !== "Running") return;
+    if (backendStatus === "online" || warRoomStatus !== "Running") return;
     const interval = setInterval(() => {
       const sample = SIM_MESSAGES[Math.floor(Math.random() * SIM_MESSAGES.length)];
       addLiveEvent(sample.source, sample.level, sample.msg);
     }, 5500);
     return () => clearInterval(interval);
-  }, [warRoomStatus, addLiveEvent]);
+  }, [backendStatus, warRoomStatus, addLiveEvent]);
 
-  const currentStage = ATTACK_STEPS[currentAttackStep] || ATTACK_STEPS[0];
+  const currentStage = (liveStrategy?.steps?.length ? liveStrategy.steps[currentAttackStep] : null) || ATTACK_STEPS[currentAttackStep] || ATTACK_STEPS[0];
 
-  const handleControl = (nextStatus, msg) => {
+  const handleControl = async (nextStatus, msg) => {
+    if (backendStatus === "online" && nextStatus === "Running") {
+      await runRealWarRoom();
+      return;
+    }
     setWarRoomStatus(nextStatus);
     addLiveEvent("Chief Aryan", "info", msg);
     addToast(`War Room ${nextStatus}`, msg, nextStatus === "Stopped" ? "red" : "sky");
@@ -63,7 +73,10 @@ export default function LiveWarRoom() {
         ]}
         title="Live War Room Control Dashboard"
         subtitle="Operational control panel for monitoring simulated agent health, active session state, approvals, and event logs."
-        badge={{ label: "Simulated Demo Telemetry", tone: "elixir" }}
+        badge={{
+          label: backendStatus === "online" ? `Live Backend • WS ${wsStatus}` : "Simulated Demo Telemetry",
+          tone: backendStatus === "online" && wsStatus === "connected" ? "green" : "elixir",
+        }}
         actions={
           <>
             {warRoomStatus !== "Running" ? (

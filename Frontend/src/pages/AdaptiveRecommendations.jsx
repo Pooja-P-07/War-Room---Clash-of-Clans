@@ -4,17 +4,40 @@ import { RefreshCw, ArrowRight, Sparkles, History, CheckCircle2 } from "lucide-r
 import { ADAPTIVE_RECOMMENDATIONS } from "../data/mockAttacks";
 import { PageHeader, GamePanel, GameButton, GameBadge } from "../components/game-ui/GameUI";
 import { useApp } from "../context/AppContext";
+import { warroomApi } from "../services/apiClient";
 
 export default function AdaptiveRecommendations() {
-  const { addToast } = useApp();
+  const { addToast, backendStatus, liveRecommendations, refreshBackendData } = useApp();
   const [appliedIds, setAppliedIds] = useState(["ad-1", "ad-2"]);
+  const [generating, setGenerating] = useState(false);
 
-  const toggleApply = (card) => {
+  const handleGenerate = async () => {
+    setGenerating(true);
+    try {
+      await warroomApi.generateRecommendations(15, 3);
+      await refreshBackendData();
+      addToast("Recommendations Generated", "Adaptive recommendations refreshed from backend.", "green");
+    } catch (err) {
+      addToast("Generation Failed", err.message, "red");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const toggleApply = async (card) => {
     const exists = appliedIds.includes(card.id);
     setAppliedIds((prev) => (exists ? prev.filter((x) => x !== card.id) : [...prev, card.id]));
+    if (backendStatus === "online" && typeof card.id === "number") {
+      try {
+        await warroomApi.submitRecFeedback(card.id, { accepted: !exists });
+        await refreshBackendData();
+      } catch {
+        // ignore
+      }
+    }
     addToast(
       exists ? "Adjustment Reverted" : "Adaptive Rule Applied",
-      `${card.category} updated in demo strategy profile.`,
+      `${card.category} updated.`,
       exists ? "sky" : "green"
     );
   };
@@ -29,13 +52,24 @@ export default function AdaptiveRecommendations() {
         ]}
         title="Adaptive AI Recommendations"
         subtitle="Conceptual visualization of how player attack outcomes refine future strategy recommendations over time."
-        badge={{ label: "Major USP • Conceptual RL Demo", tone: "elixir" }}
+        badge={{
+          label: backendStatus === "online" ? `Backend Live • ${liveRecommendations.length} Recs` : "Major USP • Conceptual RL Demo",
+          tone: backendStatus === "online" ? "green" : "elixir",
+        }}
         actions={
-          <Link to="/battle/strategy">
-            <GameButton variant="gold">
-              Apply to Strategy <ArrowRight className="w-4 h-4" />
-            </GameButton>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {backendStatus === "online" && (
+              <GameButton variant="sky" onClick={handleGenerate} disabled={generating}>
+                <RefreshCw className={`w-4 h-4 ${generating ? "animate-spin" : ""}`} />
+                {generating ? "Generating..." : "Generate Live Recs"}
+              </GameButton>
+            )}
+            <Link to="/battle/strategy">
+              <GameButton variant="gold">
+                Apply to Strategy <ArrowRight className="w-4 h-4" />
+              </GameButton>
+            </Link>
+          </div>
         }
       />
 
@@ -63,7 +97,18 @@ export default function AdaptiveRecommendations() {
 
       {/* Adaptive Recommendation Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {ADAPTIVE_RECOMMENDATIONS.cards.map((card) => {
+        {(backendStatus === "online" && liveRecommendations.length
+          ? liveRecommendations.map((r) => ({
+              id: r.id,
+              category: r.recommendation_type || "attack_style",
+              impact: r.confidence != null ? `Est. ${Math.round(r.confidence * 100)}%` : "Rule-Based",
+              previous: r.source,
+              outcome: r.status,
+              weakness: (r.risks || []).join("; ") || "None flagged",
+              updated: `${r.title} — ${r.reason}`,
+            }))
+          : ADAPTIVE_RECOMMENDATIONS.cards
+        ).map((card) => {
           const applied = appliedIds.includes(card.id);
           return (
             <GamePanel key={card.id} variant="forest" className="flex flex-col justify-between gap-4">

@@ -80,6 +80,7 @@ Tests run against an isolated in-memory SQLite database with mocked external ser
 | `/history` | Filterable attack history |
 | `/memory` | PostgreSQL memory + optional ChromaDB semantic search |
 | `/dashboard` | Consolidated Live War Room Control Dashboard |
+| `/automation` | Background scheduler status, job history, manual trigger & toggles |
 | `/ws/war-room` | WebSocket real-time event stream |
 
 ---
@@ -89,4 +90,5 @@ Tests run against an isolated in-memory SQLite database with mocked external ser
 - [Frontend Integration Guide](docs/FRONTEND_INTEGRATION.md)
 - [ML & AI Integration Guide](docs/ML_INTEGRATION.md)
 - [Agent & Intelligence Engine Architecture](docs/AGENT_ARCHITECTURE.md)
+- [3-Minute Hackathon Demo Script & Backup Plan](docs/DEMO_SCRIPT.md)
 - [Sample API Requests & Responses](docs/SAMPLE_API.md)

@@ -19,7 +19,8 @@ import { TownHallIllustration } from "../components/game-ui/ClashIcons";
 import { GamePanel, GameButton, GameBadge, ProgressBar } from "../components/game-ui/GameUI";
 
 export default function Dashboard() {
-  const { player, activeStrategy, setCompanionOpen } = useApp();
+  const { player, activeStrategy, setCompanionOpen, backendStatus, wsStatus, liveDashboard, liveStrategy } = useApp();
+  const displayStratName = liveStrategy?.name || activeStrategy.name;
 
   return (
     <div className="space-y-6">
@@ -33,15 +34,19 @@ export default function Dashboard() {
             <div className="space-y-2 max-w-xl">
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <GameBadge tone="gold">{player.league} • {player.trophies} Trophies</GameBadge>
-                <GameBadge tone="green">Demo Command Center</GameBadge>
+                <GameBadge tone={backendStatus === "online" ? "green" : "sky"}>
+                  {backendStatus === "online" ? `Live Backend • WS ${wsStatus}` : "Offline Demo Command Center"}
+                </GameBadge>
               </div>
               <h1 className="font-display text-3xl sm:text-4xl text-[#FFF9E8] coc-text-shadow">
                 Welcome back, Chief!
               </h1>
               <p className="text-sm sm:text-base font-semibold text-[#F7EED7] leading-relaxed">
                 War Room agents analyzed <span className="text-[#FFD97D] font-extrabold">{player.upcomingWar.assignedTarget}</span>.
-                Your maxed <span className="text-[#9BE2FF] font-extrabold">QC Hydra + Blimp Clone</span> carries an{" "}
-                <span className="text-[#BEF28B] font-extrabold">{activeStrategy.threeStarProb}% projected 3-star rating</span> (Demo).
+                Active plan: <span className="text-[#9BE2FF] font-extrabold">{displayStratName}</span>{" "}
+                {liveDashboard?.performance_summary?.total_attacks > 0
+                  ? `(${liveDashboard.performance_summary.attack_success_rate}% recorded win rate across ${liveDashboard.performance_summary.total_attacks} attacks).`
+                  : `(heuristic demo estimate — no battles recorded yet).`}
               </p>
               <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-3">
                 <Link to="/war-room/agents">

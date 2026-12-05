@@ -1,13 +1,35 @@
 /**
- * Frontend-only service layer structured for future backend / AI / RL API integration.
- * All responses here are deterministic or simulated demo outputs.
+ * AI service layer: connects to real WARROOM AI Backend endpoints when online,
+ * with explicit demo fallbacks clearly flagged as `isDemoOutput: true`.
  */
 
 import { DETECTED_STRUCTURES, OVERLAY_MARKERS } from "../data/mockBaseAnalysis";
 import { STRATEGIES } from "../data/mockStrategies";
+import { warroomApi } from "./apiClient";
+
+export async function analyzeEnemyBaseLive({ name = "Target Base", townHallLevel = 15, imageFile = null, knownDefenses = [] } = {}) {
+  const base = await warroomApi.createBase({
+    name,
+    town_hall_level: townHallLevel,
+    known_defenses: knownDefenses,
+  });
+  if (imageFile) {
+    await warroomApi.uploadBaseImage(base.id, imageFile);
+  }
+  const analysis = await warroomApi.runAnalysis(base.id);
+  return { base, analysis, isDemoOutput: Boolean(analysis.is_mock) };
+}
+
+export async function runWarRoomLive({ enemyBaseId, analysisId = null, userNotes = null } = {}) {
+  return warroomApi.runWarRoom({
+    enemy_base_id: enemyBaseId,
+    analysis_id: analysisId,
+    user_notes: userNotes,
+  });
+}
 
 export async function analyzeEnemyBaseDemo(imageMeta) {
-  await new Promise((r) => setTimeout(r, 900));
+  await new Promise((r) => setTimeout(r, 500));
   return {
     status: "completed",
     isDemoOutput: true,

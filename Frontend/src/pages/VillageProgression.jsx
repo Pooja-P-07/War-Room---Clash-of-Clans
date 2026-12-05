@@ -8,11 +8,33 @@ import { ResourceIcon } from "../components/game-ui/ClashIcons";
 import { PageHeader, GamePanel, GameButton, GameBadge, ProgressBar } from "../components/game-ui/GameUI";
 
 export default function VillageProgression() {
-  const { player, troopLevels, heroLevels } = useApp();
+  const { player, troopLevels, heroLevels, backendStatus, liveVillage } = useApp();
   const [category, setCategory] = useState("All");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const filtered = VILLAGE_BUILDINGS.filter((b) => {
+  const villageItems =
+    backendStatus === "online" && liveVillage?.buildings?.length
+      ? [
+          ...liveVillage.buildings.map((b) => ({
+            id: `b-${b.id}`,
+            name: b.name,
+            category: b.category || "Defense",
+            level: b.level,
+            maxLevel: b.max_level || b.level + 1,
+            status: b.is_upgrading ? "upgrading" : b.max_level && b.level >= b.max_level ? "maxed" : "ready",
+          })),
+          ...(liveVillage.heroes || []).map((h) => ({
+            id: `h-${h.id}`,
+            name: h.name,
+            category: "Heroes",
+            level: h.level,
+            maxLevel: h.max_level || 95,
+            status: h.is_upgrading ? "upgrading" : "ready",
+          })),
+        ]
+      : VILLAGE_BUILDINGS;
+
+  const filtered = villageItems.filter((b) => {
     if (category !== "All" && b.category !== category) return false;
     if (statusFilter !== "all" && b.status !== statusFilter) return false;
     return true;

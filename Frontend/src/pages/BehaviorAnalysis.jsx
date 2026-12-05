@@ -1,10 +1,43 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { Brain, AlertTriangle, Sparkles, ArrowRight, CheckCircle2 } from "lucide-react";
+import { Brain, AlertTriangle, Sparkles, ArrowRight, CheckCircle2, RefreshCw } from "lucide-react";
 import { BEHAVIOR_INSIGHTS } from "../data/mockAttacks";
 import { PageHeader, GamePanel, GameButton, GameBadge } from "../components/game-ui/GameUI";
+import { useApp } from "../context/AppContext";
+import { warroomApi } from "../services/apiClient";
 
 export default function BehaviorAnalysis() {
+  const { backendStatus, liveBehavior, refreshBackendData, addToast } = useApp();
+  const [analyzing, setAnalyzing] = useState(false);
+
+  const runLiveBehavior = async () => {
+    setAnalyzing(true);
+    try {
+      await warroomApi.analyzeBehavior();
+      await refreshBackendData();
+      addToast("Behavior Analyzed", "Updated behavior profile from stored attack history.", "green");
+    } catch (err) {
+      addToast("Analysis Failed", err.message, "red");
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const habits = liveBehavior?.attacks_analyzed > 0
+    ? [
+        ...(liveBehavior.frequent_strategies || []).map((s) => ({
+          label: "Frequent Strategy",
+          value: `${s.strategy} (${s.count}x)`,
+          note: "Computed from stored attack_history.",
+        })),
+        ...(liveBehavior.repeated_mistakes || []).map((m) => ({
+          label: "Repeated Mistake",
+          value: `${m.mistake} (${m.count}x)`,
+          note: "Flagged by statistical behavior analyzer.",
+        })),
+      ]
+    : BEHAVIOR_INSIGHTS.habits;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -15,13 +48,24 @@ export default function BehaviorAnalysis() {
         ]}
         title="Behavior & Strategy Analysis"
         subtitle="Identify recurring deployment habits, spell timing patterns, and high-leverage improvement opportunities."
-        badge={{ label: "Illustrative Demo Stats", tone: "sky" }}
+        badge={{
+          label: backendStatus === "online" && liveBehavior ? `Live Backend (${liveBehavior.attacks_analyzed} battles)` : "Illustrative Demo Stats",
+          tone: backendStatus === "online" ? "green" : "sky",
+        }}
         actions={
-          <Link to="/intelligence/adaptive">
-            <GameButton variant="gold">
-              See Adaptive Adjustments <ArrowRight className="w-4 h-4" />
-            </GameButton>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {backendStatus === "online" && (
+              <GameButton variant="sky" onClick={runLiveBehavior} disabled={analyzing}>
+                <RefreshCw className={`w-4 h-4 ${analyzing ? "animate-spin" : ""}`} />
+                {analyzing ? "Analyzing..." : "Analyze History"}
+              </GameButton>
+            )}
+            <Link to="/intelligence/adaptive">
+              <GameButton variant="gold">
+                See Adaptive Adjustments <ArrowRight className="w-4 h-4" />
+              </GameButton>
+            </Link>
+          </div>
         }
       />
 
@@ -32,7 +76,7 @@ export default function BehaviorAnalysis() {
             <Brain className="w-5 h-5" /> Player Behavior Insights
           </h2>
           <div className="space-y-2.5">
-            {BEHAVIOR_INSIGHTS.habits.map((h, i) => (
+            {habits.map((h, i) => (
               <div key={i} className="p-3 rounded-xl bg-[#15281C] border border-[#3E6444]">
                 <p className="text-[11px] font-black uppercase text-[#9BE2FF]">{h.label}</p>
                 <p className="text-sm font-extrabold text-[#FFF9E8] mt-0.5">{h.value}</p>

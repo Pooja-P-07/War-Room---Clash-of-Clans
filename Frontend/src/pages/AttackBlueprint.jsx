@@ -27,7 +27,15 @@ const LAYER_META = [
 ];
 
 export default function AttackBlueprint() {
-  const { uploadedBaseImage, activeStrategy, setCompanionOpen, setCompanionMinimized, setCurrentAttackStep } = useApp();
+  const {
+    uploadedBaseImage,
+    activeStrategy,
+    setCompanionOpen,
+    setCompanionMinimized,
+    setCurrentAttackStep,
+    backendStatus,
+    liveBlueprint,
+  } = useApp();
 
   const [detailMode, setDetailMode] = useState("detailed"); // simplified | detailed
   const [viewMode, setViewMode] = useState("blueprint"); // blueprint | steps
@@ -41,9 +49,23 @@ export default function AttackBlueprint() {
   const [isPanning, setIsPanning] = useState(false);
   const panStart = useRef({ x: 0, y: 0 });
 
-  const filteredAnnotations = BLUEPRINT_ANNOTATIONS.filter((a) => {
+  const liveAnnots =
+    backendStatus === "online" && liveBlueprint?.annotations?.length
+      ? liveBlueprint.annotations.map((a, idx) => ({
+          id: a.id || `bp-${idx}`,
+          step: a.step_number || idx + 1,
+          layer: a.annotation_type === "threat_zone" ? "threat" : a.annotation_type === "spell_marker" ? "spell" : "deployment",
+          label: a.label || a.annotation_type,
+          x: Math.round(((a.points?.[0]?.x) ?? 0.5) * 100),
+          y: Math.round(((a.points?.[0]?.y) ?? 0.5) * 100),
+          detail: a.explanation || "",
+          detailedOnly: false,
+        }))
+      : BLUEPRINT_ANNOTATIONS;
+
+  const filteredAnnotations = liveAnnots.filter((a) => {
     if (detailMode === "simplified" && a.detailedOnly) return false;
-    return visibleLayers[a.layer];
+    return visibleLayers[a.layer] ?? true;
   });
 
   const toggleLayer = (key) => {

@@ -21,6 +21,7 @@ import {
   TROOP_EFFECTIVENESS,
 } from "../data/mockAttacks";
 import { PageHeader, GamePanel, GameBadge } from "../components/game-ui/GameUI";
+import { useApp } from "../context/AppContext";
 
 const RANGES = [
   { key: "7d", label: "Last 7 Days" },
@@ -30,8 +31,18 @@ const RANGES = [
 ];
 
 export default function Performance() {
+  const { backendStatus, livePerformance } = useApp();
   const [range, setRange] = useState("30d");
-  const data = PERFORMANCE_BY_RANGE[range] || PERFORMANCE_BY_RANGE["30d"];
+  const baseData = PERFORMANCE_BY_RANGE[range] || PERFORMANCE_BY_RANGE["30d"];
+  const data = livePerformance?.total_attacks > 0
+    ? {
+        ...baseData,
+        threeStarRate: livePerformance.attack_success_rate ?? baseData.threeStarRate,
+        avgDestruction: livePerformance.average_destruction_percentage ?? baseData.avgDestruction,
+        avgStars: livePerformance.average_stars ?? baseData.avgStars,
+        totalAttacks: livePerformance.total_attacks,
+      }
+    : baseData;
 
   return (
     <div className="space-y-6">

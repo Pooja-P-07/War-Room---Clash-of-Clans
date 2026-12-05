@@ -2,6 +2,15 @@ def test_health(client):
     assert client.get("/health").json()["data"]["status"] == "ok"
 
 
+def test_cors_allows_vite_frontend_origin(client):
+    r = client.options(
+        "/api/v1/auth/login",
+        headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"},
+    )
+    assert r.status_code == 200
+    assert r.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
 def test_register_login_me(client):
     r = client.post("/api/v1/auth/register", json={"email": "a@x.com", "username": "aa1", "password": "password123"})
     assert r.status_code == 201

@@ -4,16 +4,31 @@ import { Star, Filter, Eye, ArrowRight } from "lucide-react";
 import { ATTACK_HISTORY } from "../data/mockAttacks";
 import { EnemyWarBaseCanvas } from "../components/game-ui/ClashIcons";
 import { PageHeader, GamePanel, GameButton, GameBadge, GameModal } from "../components/game-ui/GameUI";
+import { useApp } from "../context/AppContext";
 
 export default function AttackHistory() {
+  const { backendStatus, liveHistory } = useApp();
   const [outcomeFilter, setOutcomeFilter] = useState("all"); // all | Victory | Failed 3-Star
   const [strategyFilter, setStrategyFilter] = useState("all");
   const [starFilter, setStarFilter] = useState("all");
   const [selectedAttack, setSelectedAttack] = useState(null);
 
-  const strategies = ["all", ...Array.from(new Set(ATTACK_HISTORY.map((a) => a.strategy)))];
+  const historyItems = liveHistory.length
+    ? liveHistory.map((h) => ({
+        id: h.id,
+        date: h.battle_date ? new Date(h.battle_date).toLocaleDateString() : "Recent",
+        target: `Base #${h.enemy_base_id || h.battle_id} (TH${h.enemy_town_hall || "?"})`,
+        strategy: h.strategy_name || "Custom Strategy",
+        outcome: h.result === "win" ? "Victory" : "Failed 3-Star",
+        stars: h.stars ?? 0,
+        destruction: h.destruction_percentage ?? 0,
+        notes: h.player_feedback || h.explanation_summary || "Recorded in backend attack_history.",
+      }))
+    : ATTACK_HISTORY;
 
-  const filtered = ATTACK_HISTORY.filter((a) => {
+  const strategies = ["all", ...Array.from(new Set(historyItems.map((a) => a.strategy)))];
+
+  const filtered = historyItems.filter((a) => {
     if (outcomeFilter !== "all" && a.outcome !== outcomeFilter) return false;
     if (strategyFilter !== "all" && a.strategy !== strategyFilter) return false;
     if (starFilter !== "all" && a.stars !== Number(starFilter)) return false;
@@ -30,7 +45,10 @@ export default function AttackHistory() {
         ]}
         title="Attack History Log"
         subtitle="Inspect past war attacks, compare actual results against AI recommendations, and review lessons learned."
-        badge={{ label: `${ATTACK_HISTORY.length} Sample Wars`, tone: "sky" }}
+        badge={{
+          label: liveHistory.length ? `${liveHistory.length} Live Wars` : `${ATTACK_HISTORY.length} Sample Wars (${backendStatus})`,
+          tone: liveHistory.length ? "green" : "sky",
+        }}
         actions={
           <Link to="/intelligence/behavior">
             <GameButton variant="gold">
