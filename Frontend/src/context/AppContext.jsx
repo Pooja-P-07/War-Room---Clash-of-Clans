@@ -4,7 +4,14 @@ import { TROOPS, SPELLS, HEROES } from "../data/mockTroops";
 import { STRATEGIES, ATTACK_STEPS } from "../data/mockStrategies";
 import { INITIAL_LIVE_EVENTS } from "../data/mockAgents";
 import { UPGRADE_PRIORITIES, INITIAL_SCHEDULE_TASKS } from "../data/mockUpgrades";
-import { ensureAuth, warroomApi } from "../services/apiClient";
+import {
+  fetchCurrentUser,
+  getToken,
+  login as apiLogin,
+  register as apiRegister,
+  setToken,
+  warroomApi,
+} from "../services/apiClient";
 import { WarRoomWSClient } from "../services/wsClient";
 import { analyzeEnemyBaseLive, runWarRoomLive } from "../services/aiService";
 
@@ -32,7 +39,9 @@ export function AppProvider({ children }) {
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
   const [toasts, setToasts] = useState([]);
 
-  // Backend & WebSocket live state
+  // Auth & Backend & WebSocket live state
+  const [authUser, setAuthUser] = useState(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [backendStatus, setBackendStatus] = useState("connecting"); // connecting | online | offline
   const [backendError, setBackendError] = useState(null);
   const [wsStatus, setWsStatus] = useState("disconnected"); // disconnected | connecting | connected
@@ -146,7 +155,25 @@ export function AppProvider({ children }) {
   const refreshBackendData = useCallback(async () => {
     try {
       await warroomApi.health();
-      await ensureAuth();
+      const token = getToken();
+      if (!token) {
+        setAuthUser(null);
+        setAuthChecked(true);
+        setBackendStatus("online");
+        return false;
+      }
+      let me;
+      try {
+        me = await fetchCurrentUser();
+        setAuthUser(me);
+        setAuthChecked(true);
+      } catch {
+        setToken("");
+        setAuthUser(null);
+        setAuthChecked(true);
+        setBackendStatus("online");
+        return false;
+      }
 
       // Ensure player profile exists for new user
       try {
@@ -293,41 +320,45 @@ export function AppProvider({ children }) {
       setBackendError(null);
       return true;
     } catch (err) {
+      setAuthChecked(true);
       setBackendStatus("offline");
       setBackendError(err?.message || "Backend unreachable");
       return false;
     }
   }, []);
 
-  // Connect on mount + attach WebSocket
+  // Hydrate backend data on mount
   useEffect(() => {
+    refreshBackendData();
+  }, [refreshBackendData]);
+
+  // Attach WebSocket whenever authenticated & backend is online
+  useEffect(() => {
+    if (!authUser || backendStatus !== "online") return undefined;
     let mounted = true;
-    refreshBackendData().then((ok) => {
-      if (!mounted || !ok) return;
-      const ws = new WarRoomWSClient({
-        onStatusChange: (st) => mounted && setWsStatus(st),
-        onEvent: (msg) => {
-          if (!mounted) return;
-          const ev = msg.event;
-          const d = msg.data || {};
-          addLiveEvent(d.agent || "warroom", ev.includes("objection") ? "warn" : "info", `${ev}: ${JSON.stringify(d).slice(0, 120)}`);
-          if (ev === "final_recommendation_generated") {
-            setWarRoomStatus("Idle");
-            refreshBackendData();
-          } else if (ev.startsWith("automation_")) {
-            addToast(d.title || "Automation Update", d.message || ev, "sky");
-            refreshBackendData();
-          }
-        },
-      });
-      ws.connect();
-      wsRef.current = ws;
+    const ws = new WarRoomWSClient({
+      onStatusChange: (st) => mounted && setWsStatus(st),
+      onEvent: (msg) => {
+        if (!mounted) return;
+        const ev = msg.event;
+        const d = msg.data || {};
+        addLiveEvent(d.agent || "warroom", ev.includes("objection") ? "warn" : "info", `${ev}: ${JSON.stringify(d).slice(0, 120)}`);
+        if (ev === "final_recommendation_generated") {
+          setWarRoomStatus("Idle");
+          refreshBackendData();
+        } else if (ev.startsWith("automation_")) {
+          addToast(d.title || "Automation Update", d.message || ev, "sky");
+          refreshBackendData();
+        }
+      },
     });
+    ws.connect();
+    wsRef.current = ws;
     return () => {
       mounted = false;
-      wsRef.current?.disconnect();
+      ws.disconnect();
     };
-  }, [refreshBackendData, addLiveEvent, addToast]);
+  }, [authUser, backendStatus, refreshBackendData, addLiveEvent, addToast]);
 
   // Live Backend Actions
   const runRealBaseAnalysis = useCallback(
@@ -469,12 +500,53 @@ export function AppProvider({ children }) {
     }
   }, [backendStatus]);
 
+  const loginWithCredentials = useCallback(
+    async ({ identifier, password, remember = true }) => {
+      const res = await apiLogin(identifier.trim(), password, remember);
+      setAuthUser(res.user);
+      setAuthChecked(true);
+      await refreshBackendData();
+      return res;
+    },
+    [refreshBackendData]
+  );
+
+  const registerAccount = useCallback(
+    async ({ email, username, password, fullName, remember = true }) => {
+      const res = await apiRegister(email.trim(), username.trim(), password, fullName?.trim() || "War Room Chief", remember);
+      setAuthUser(res.user);
+      setAuthChecked(true);
+      await refreshBackendData();
+      return res;
+    },
+    [refreshBackendData]
+  );
+
+  const logout = useCallback(() => {
+    setToken("");
+    setAuthUser(null);
+    setAuthChecked(true);
+    wsRef.current?.disconnect();
+    setWsStatus("disconnected");
+    setLiveDashboard(null);
+    setLiveBase(null);
+    setLiveAnalysis(null);
+    setLiveExecution(null);
+    setLiveStrategy(null);
+    setLiveBlueprint(null);
+    setLiveExplanations([]);
+    setLiveBattle(null);
+    addToast("Signed Out", "Your War Room session has been closed.", "sky");
+  }, [addToast]);
+
   const activeStrategy = STRATEGIES.find((s) => s.id === selectedStrategyId) || STRATEGIES[0];
 
   return (
     <AppContext.Provider
       value={{
         player, setPlayer,
+        authUser, authChecked, isAuthenticated: Boolean(authUser && getToken()),
+        loginWithCredentials, registerAccount, logout,
         notifications, unreadCount, markAllNotificationsRead,
         toasts, addToast, dismissToast,
         // Live backend state & actions

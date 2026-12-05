@@ -1,8 +1,11 @@
 import React from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { AppProvider } from "./context/AppContext";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { AppProvider, useApp } from "./context/AppContext";
 import { GameLayout } from "./components/layout/GameLayout";
+import { ToastContainer } from "./components/common/ToastContainer";
 
+import LandingPage from "./pages/LandingPage";
+import LoginPage from "./pages/LoginPage";
 import Dashboard from "./pages/Dashboard";
 import BaseAnalysis from "./pages/BaseAnalysis";
 import AttackStrategy from "./pages/AttackStrategy";
@@ -21,44 +24,76 @@ import UpgradeAdvisor from "./pages/UpgradeAdvisor";
 import UpgradePlanner from "./pages/UpgradePlanner";
 import { PlayerProfile, SettingsPage } from "./pages/ProfileSettings";
 
+function RequireAuth({ children }) {
+  const { isAuthenticated, authChecked } = useApp();
+  const location = useLocation();
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-coc-meadow flex items-center justify-center text-[#FFD97D] font-display text-2xl">
+        Loading War Room...
+      </div>
+    );
+  }
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+  return children;
+}
+
 export default function App() {
   return (
     <AppProvider>
       <BrowserRouter>
-        <GameLayout>
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
+        <Routes>
+          {/* Public Pages */}
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<LoginPage />} />
 
-            {/* Battle Command */}
-            <Route path="/battle/base-analysis" element={<BaseAnalysis />} />
-            <Route path="/battle/strategy" element={<AttackStrategy />} />
-            <Route path="/battle/blueprint" element={<AttackBlueprint />} />
-            <Route path="/battle/companion" element={<BattleCompanionPage />} />
-            <Route path="/battle/progress" element={<AttackProgress />} />
+          {/* Authenticated Command Center Routes */}
+          <Route
+            path="/*"
+            element={
+              <RequireAuth>
+                <GameLayout>
+                  <Routes>
+                    <Route path="/dashboard" element={<Dashboard />} />
 
-            {/* AI War Room */}
-            <Route path="/war-room/agents" element={<WarRoom />} />
-            <Route path="/war-room/live" element={<LiveWarRoom />} />
-            <Route path="/war-room/explainable" element={<ExplainableAI />} />
+                    {/* Battle Command */}
+                    <Route path="/battle/base-analysis" element={<BaseAnalysis />} />
+                    <Route path="/battle/strategy" element={<AttackStrategy />} />
+                    <Route path="/battle/blueprint" element={<AttackBlueprint />} />
+                    <Route path="/battle/companion" element={<BattleCompanionPage />} />
+                    <Route path="/battle/progress" element={<AttackProgress />} />
 
-            {/* Player Intelligence */}
-            <Route path="/intelligence/performance" element={<Performance />} />
-            <Route path="/intelligence/behavior" element={<BehaviorAnalysis />} />
-            <Route path="/intelligence/adaptive" element={<AdaptiveRecommendations />} />
-            <Route path="/intelligence/history" element={<AttackHistory />} />
+                    {/* AI War Room */}
+                    <Route path="/war-room/agents" element={<WarRoom />} />
+                    <Route path="/war-room/live" element={<LiveWarRoom />} />
+                    <Route path="/war-room/explainable" element={<ExplainableAI />} />
 
-            {/* Village Management */}
-            <Route path="/village/progression" element={<VillageProgression />} />
-            <Route path="/village/advisor" element={<UpgradeAdvisor />} />
-            <Route path="/village/planner" element={<UpgradePlanner />} />
+                    {/* Player Intelligence */}
+                    <Route path="/intelligence/performance" element={<Performance />} />
+                    <Route path="/intelligence/behavior" element={<BehaviorAnalysis />} />
+                    <Route path="/intelligence/adaptive" element={<AdaptiveRecommendations />} />
+                    <Route path="/intelligence/history" element={<AttackHistory />} />
 
-            {/* Profile & Settings */}
-            <Route path="/profile" element={<PlayerProfile />} />
-            <Route path="/settings" element={<SettingsPage />} />
+                    {/* Village Management */}
+                    <Route path="/village/progression" element={<VillageProgression />} />
+                    <Route path="/village/advisor" element={<UpgradeAdvisor />} />
+                    <Route path="/village/planner" element={<UpgradePlanner />} />
 
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </GameLayout>
+                    {/* Profile & Settings */}
+                    <Route path="/profile" element={<PlayerProfile />} />
+                    <Route path="/settings" element={<SettingsPage />} />
+
+                    <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                  </Routes>
+                </GameLayout>
+              </RequireAuth>
+            }
+          />
+        </Routes>
+        <ToastContainer />
       </BrowserRouter>
     </AppProvider>
   );

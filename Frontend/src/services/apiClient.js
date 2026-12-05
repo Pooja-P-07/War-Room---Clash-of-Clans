@@ -13,16 +13,20 @@ const TOKEN_KEY = "warroom_jwt_token";
 
 export function getToken() {
   try {
-    return localStorage.getItem(TOKEN_KEY) || "";
+    return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || "";
   } catch {
     return "";
   }
 }
 
-export function setToken(token) {
+export function setToken(token, remember = true) {
   try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+    if (token) {
+      if (remember) localStorage.setItem(TOKEN_KEY, token);
+      else sessionStorage.setItem(TOKEN_KEY, token);
+    }
   } catch {
     // ignore storage errors
   }
@@ -44,10 +48,8 @@ export async function apiRequest(path, { method = "GET", body = null, isForm = f
 
   const json = await res.json().catch(() => null);
   if (!res.ok) {
-    if (res.status === 401 && retryAuth && !path.startsWith("/api/v1/auth/")) {
+    if (res.status === 401 && !path.startsWith("/api/v1/auth/")) {
       setToken("");
-      await ensureAuth();
-      return apiRequest(path, { method, body, isForm, retryAuth: false });
     }
     const msg = json?.error?.message || json?.detail || `HTTP ${res.status}`;
     throw new Error(msg);
@@ -56,57 +58,37 @@ export async function apiRequest(path, { method = "GET", body = null, isForm = f
   return json && typeof json === "object" && "data" in json ? json.data : json;
 }
 
-export async function login(username, password) {
+export async function login(username, password, remember = true) {
   const data = await apiRequest("/api/v1/auth/login", {
     method: "POST",
     body: { username, password },
     retryAuth: false,
   });
-  setToken(data.access_token);
+  setToken(data.access_token, remember);
   return data;
 }
 
-export async function register(email, username, password, fullName = "War Room Chief") {
+export async function register(email, username, password, fullName = "War Room Chief", remember = true) {
   const data = await apiRequest("/api/v1/auth/register", {
     method: "POST",
     body: { email, username, password, full_name: fullName },
     retryAuth: false,
   });
-  setToken(data.access_token);
+  setToken(data.access_token, remember);
   return data;
 }
 
-let _ensureAuthPromise = null;
+export async function fetchCurrentUser() {
+  return apiRequest("/api/v1/auth/me", { retryAuth: false });
+}
 
-export async function ensureAuth() {
-  if (_ensureAuthPromise) return _ensureAuthPromise;
-  _ensureAuthPromise = (async () => {
-    const existing = getToken();
-    if (existing) {
-      try {
-        return await apiRequest("/api/v1/auth/me", { retryAuth: false });
-      } catch {
-        setToken("");
-      }
-    }
-    const demoUser = "warroom_chief";
-    const demoPass = "Warroom123!";
-    try {
-      const res = await login(demoUser, demoPass);
-      return res.user;
-    } catch {
-      try {
-        const res = await register(`${demoUser}@warroom.ai`, demoUser, demoPass, "Chief Aryan");
-        return res.user;
-      } catch {
-        const res = await login(demoUser, demoPass);
-        return res.user;
-      }
-    }
-  })().finally(() => {
-    _ensureAuthPromise = null;
-  });
-  return _ensureAuthPromise;
+export async function refreshAuthToken() {
+  const data = await apiRequest("/api/v1/auth/refresh", { method: "POST", retryAuth: false });
+  if (data?.access_token) {
+    const inLocal = Boolean(localStorage.getItem(TOKEN_KEY));
+    setToken(data.access_token, inLocal);
+  }
+  return data;
 }
 
 export const warroomApi = {

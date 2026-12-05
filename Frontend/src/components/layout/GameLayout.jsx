@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { NavLink, Link, useLocation } from "react-router-dom";
+import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Crown,
@@ -26,6 +26,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Sparkles,
+  LogOut,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { ResourceIcon, WarShieldCrest } from "../game-ui/ClashIcons";
@@ -36,7 +37,7 @@ const NAV_GROUPS = [
   {
     title: "Command",
     items: [
-      { label: "Kingdom Dashboard", to: "/", icon: Crown },
+      { label: "Kingdom Dashboard", to: "/dashboard", icon: Crown },
     ],
   },
   {
@@ -84,6 +85,7 @@ function formatCompact(n) {
 
 export function GameLayout({ children }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const {
     player,
     notifications,
@@ -94,6 +96,7 @@ export function GameLayout({ children }) {
     setCompanionMinimized,
     warRoomStatus,
     backendStatus,
+    logout,
   } = useApp();
 
   const [collapsed, setCollapsed] = useState(false);
@@ -411,6 +414,20 @@ export function GameLayout({ children }) {
                 )}
               </AnimatePresence>
             </div>
+
+            {/* Logout Button */}
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                navigate("/login");
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#274A33] border border-[#497A4A] hover:border-[#D84B42] hover:text-[#FFB4AF] text-xs font-extrabold text-[#E6F2D9] transition-colors"
+              title="Sign Out"
+            >
+              <LogOut className="w-4 h-4" />
+              <span className="hidden sm:inline">Logout</span>
+            </button>
           </div>
         </header>
 
