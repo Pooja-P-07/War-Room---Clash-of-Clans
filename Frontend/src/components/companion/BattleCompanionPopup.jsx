@@ -38,6 +38,7 @@ export function BattleCompanionPopup() {
 
   const stepData = ATTACK_STEPS[currentAttackStep] || ATTACK_STEPS[0];
   const isCompleted = completedAttackSteps.includes(stepData.step);
+  const allCompleted = completedAttackSteps.length >= ATTACK_STEPS.length;
 
   const handleNext = () => {
     if (currentAttackStep < ATTACK_STEPS.length - 1) {
@@ -176,24 +177,41 @@ export function BattleCompanionPopup() {
                   <ChevronLeft className="w-3.5 h-3.5" /> Prev
                 </GameButton>
 
-                <GameButton
-                  variant={isCompleted ? "wood" : "green"}
-                  size="sm"
-                  onClick={handleCompleteStep}
-                  className="flex-1"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {isCompleted ? "Completed" : "Mark Complete"}
-                </GameButton>
+                {allCompleted ? (
+                  <div className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#315B35]/90 border border-[#9FE062]/60 text-xs font-extrabold text-[#FFF9E8] select-none">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#9FE062]" />
+                    Completed
+                  </div>
+                ) : (
+                  <GameButton
+                    variant={isCompleted ? "wood" : "green"}
+                    size="sm"
+                    onClick={handleCompleteStep}
+                    className="flex-1"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    {isCompleted ? "Completed" : "Mark Complete"}
+                  </GameButton>
+                )}
 
-                <GameButton
-                  variant="stone"
-                  size="sm"
-                  onClick={handleNext}
-                  disabled={currentAttackStep === ATTACK_STEPS.length - 1}
-                >
-                  Next <ChevronRight className="w-3.5 h-3.5" />
-                </GameButton>
+                {allCompleted ? (
+                  <GameButton
+                    variant="red"
+                    size="sm"
+                    onClick={() => setCompanionOpen(false)}
+                  >
+                    End <X className="w-3.5 h-3.5" />
+                  </GameButton>
+                ) : (
+                  <GameButton
+                    variant="stone"
+                    size="sm"
+                    onClick={handleNext}
+                    disabled={currentAttackStep === ATTACK_STEPS.length - 1}
+                  >
+                    Next <ChevronRight className="w-3.5 h-3.5" />
+                  </GameButton>
+                )}
               </div>
 
               {/* Quick Navigation */}
