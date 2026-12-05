@@ -23,10 +23,14 @@ export default function BattleCompanionPage() {
   const stepsSource = liveStrategy?.steps?.length
     ? liveStrategy.steps.map((s) => ({
         step: s.step_number,
+        phase: s.phase || "Attack",
         title: s.unit_name || `Step ${s.step_number}`,
-        instruction: s.action,
-        tip: s.explanation || s.purpose,
-        time: s.timing_hint || "",
+        description: s.action || s.explanation || s.purpose || "Execute deployment step.",
+        troops: s.unit_name
+          ? `${s.quantity ? `${s.quantity}× ` : ""}${s.unit_name}`
+          : "Tactical",
+        spells: s.unit_type === "spell" ? (s.unit_name || "Spell") : "None",
+        warning: s.timing_cue || s.purpose || "Watch Clan Castle & high-DPS defenses.",
       }))
     : ATTACK_STEPS;
   const activeCue = stepsSource[currentAttackStep] || stepsSource[0];
@@ -80,7 +84,7 @@ export default function BattleCompanionPage() {
 
           <div className="coc-parchment p-4 space-y-2">
             <p className="text-xs font-black uppercase tracking-wider text-[#8C4D14]">
-              STEP {activeCue.step} — {activeCue.phase.toUpperCase()}
+              STEP {activeCue.step} — {(activeCue.phase || "Attack").toUpperCase()}
             </p>
             <h3 className="font-display text-2xl text-[#352012]">{activeCue.title}</h3>
             <p className="text-sm font-extrabold text-[#352012]">{activeCue.description}</p>
@@ -125,7 +129,7 @@ export default function BattleCompanionPage() {
             Note: All messages are contextual simulated cues derived from your selected blueprint—no live game client hook is used.
           </p>
           <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-            {ATTACK_STEPS.map((st, idx) => {
+            {stepsSource.map((st, idx) => {
               const done = completedAttackSteps.includes(st.step);
               const active = idx === currentAttackStep;
               return (
@@ -140,7 +144,7 @@ export default function BattleCompanionPage() {
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-black text-[#FFD97D]">
-                      STEP {st.step} — {st.title.toUpperCase()}
+                      STEP {st.step} — {(st.title || `Step ${st.step}`).toUpperCase()}
                     </p>
                     <p className="text-xs font-semibold text-[#E6F2D9] truncate">{st.description}</p>
                   </div>
