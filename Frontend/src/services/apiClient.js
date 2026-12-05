@@ -51,7 +51,11 @@ export async function apiRequest(path, { method = "GET", body = null, isForm = f
     if (res.status === 401 && !path.startsWith("/api/v1/auth/")) {
       setToken("");
     }
-    const msg = json?.error?.message || json?.detail || `HTTP ${res.status}`;
+    const firstDetail = json?.error?.details?.errors?.[0];
+    const detailMsg = firstDetail
+      ? `${firstDetail.loc?.slice(-1)[0] || "Field"}: ${firstDetail.msg}`
+      : null;
+    const msg = detailMsg || json?.error?.message || json?.detail || `HTTP ${res.status}`;
     throw new Error(msg);
   }
 

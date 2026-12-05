@@ -46,11 +46,16 @@ export default function LoginPage() {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
         return "Please enter a valid email address.";
       }
-      if (!username.trim() || username.trim().length < 3) {
-        return "Commander username must be at least 3 characters.";
+      if (!username.trim() || !/^[A-Za-z0-9_.-]{3,50}$/.test(username.trim())) {
+        return "Username must be 3–50 characters using letters, numbers, '.', '_', or '-'.";
       }
-    }
-    if (!password || password.length < 6) {
+      if (!password || password.length < 8) {
+        return "Password must be at least 8 characters long.";
+      }
+      if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+        return "Password must include both letters and numbers.";
+      }
+    } else if (!password || password.length < 6) {
       return "Password must be at least 6 characters.";
     }
     return "";
@@ -287,6 +292,11 @@ export default function LoginPage() {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                {mode === "register" && (
+                  <p className="text-[11px] font-semibold text-[#E6CFAF]">
+                    Use at least 8 characters with both letters and numbers.
+                  </p>
+                )}
               </div>
 
               {/* Remember me */}
